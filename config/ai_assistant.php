@@ -39,11 +39,12 @@ return [
 
     /*
      * Hostinger's LiteSpeed kills a PHP request at about 120 s even though
-     * max_execution_time is 360 (live test, 2026-11-30). A turn stops its tool
-     * loop after this many seconds, saves where it is and lets the browser
-     * ask for the next step.
+     * max_execution_time is 360 (live test, 2026-11-30). A turn does not start
+     * another model call once this many seconds have passed: it saves where it
+     * is and the browser asks for the next step. A model call takes 5–40 s, so
+     * the request ends well before 120 s.
      */
-    'request_budget_seconds' => 90,
+    'request_budget_seconds' => 60,
 
     // Longest a single sales query may run (MySQL MAX_EXECUTION_TIME, ms).
     'query_timeout_ms' => 15000,

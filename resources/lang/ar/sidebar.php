@@ -155,6 +155,7 @@ return [
     'pre_order_booking' => 'حجز الطلب المسبق',
     'booking_slots' => 'فترات الحجز',
     'accounting_setup' => 'إعداد المحاسبة',
+    'ai_assistant_setup' => 'إعداد مساعد الذكاء الاصطناعي',
     'chart_of_accounts' => 'دليل الحسابات',
     'fiscal_years' => 'السنوات المالية',
     'journal_entries' => 'قيود اليومية',

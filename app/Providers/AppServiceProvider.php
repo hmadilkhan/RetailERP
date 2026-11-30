@@ -21,7 +21,13 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register()
     {
-        
+        // AI Sales Assistant: the client is built only when a chat step asks for the model.
+        $this->app->bind(\App\Services\AiAssistant\AgentModel::class, fn () => new \App\Services\AiAssistant\AnthropicAgentModel(
+            new \Anthropic\Client(apiKey: (string) config('ai_assistant.api_key')),
+            (string) config('ai_assistant.model'),
+            (string) config('ai_assistant.effort'),
+            (int) config('ai_assistant.max_tokens'),
+        ));
     }
 
     /**

@@ -312,6 +312,8 @@ Route::middleware(['roleChecker'])->group(function () {
 
     //Accounting (Phase 1.1) — sirf super admin; company wale accounting pages statusCheck group me (Bank Account ke paas)
     Route::get('/accounting-setup', \App\Livewire\Accounting\AccountingSetup::class)->name('accounting-setup');
+    //AI Sales Assistant (AI.1) — sirf super admin: company pe on / off
+    Route::get('/ai-assistant-setup', \App\Livewire\AiAssistant\AiAssistantSetup::class)->name('ai-assistant-setup');
     Route::post('/submitterminal', [TerminalController::class, 'store']);
     Route::put('/inactive-terminal', [TerminalController::class, 'remove']);
     Route::post('/inactive-terminals-details', [TerminalController::class, 'inactivedetails']);
@@ -1004,6 +1006,10 @@ Route::middleware(['statusCheck'])->group(function () {
     Route::post('/bank-link-to-website', [BankController::class, 'link_website'])->name('bankLinkToWebsite');
     Route::post('/bank-unlink-to-website', [BankController::class, 'unlink_website'])->name('bankUnLinkToWebsite');
     Route::get('/view-accounts', [BankController::class, 'show']);
+    //AI Sales Assistant (AI.1) — company on ho + Admin / Sub-Admin ya access diya gaya ho, warna 404
+    Route::get('/ai-assistant/conversation', [\App\Http\Controllers\AiAssistantController::class, 'show'])->name('ai-assistant.show')->middleware('auth');
+    Route::post('/ai-assistant/messages', [\App\Http\Controllers\AiAssistantController::class, 'send'])->name('ai-assistant.send')->middleware('auth');
+    Route::delete('/ai-assistant/conversation', [\App\Http\Controllers\AiAssistantController::class, 'destroy'])->name('ai-assistant.destroy')->middleware('auth');
     //Accounting (Phase 1.1 / 1.2) — company pages; access AccountingSetting::isEnabled se
     Route::get('/chart-of-accounts', \App\Livewire\Accounting\ChartOfAccounts::class)->name('chart-of-accounts')->middleware('auth');
     Route::get('/fiscal-years', \App\Livewire\Accounting\FiscalYears::class)->name('fiscal-years')->middleware('auth');

@@ -165,6 +165,7 @@ return [
     'terminal_manager' => 'Terminal Manager',
     'terminal_permissions' => 'Terminal Permissions',
     'accounting_setup' => 'Accounting Setup',
+    'ai_assistant_setup' => 'AI Assistant Setup',
     'chart_of_accounts' => 'Chart of Accounts',
     'fiscal_years' => 'Fiscal Years',
     'journal_entries' => 'Journal Entries',
