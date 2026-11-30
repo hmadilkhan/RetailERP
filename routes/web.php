@@ -11,7 +11,6 @@ use App\Http\Controllers\BillingController;
 use App\Http\Controllers\BrandController;
 use App\Http\Controllers\BranchController;
 use App\Http\Controllers\BusinessPoliciesController;
-use App\Http\Controllers\ChatController;
 use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\Crm\DashboardController;
 use App\Http\Controllers\Crm\LeadBoardController;
@@ -117,17 +116,6 @@ Route::get('/horizontal', function () {
     return view("Test.index", compact('pages'));
 });
 
-Route::get('run-curl', function () {
-    $response = Http::withOptions(['verify' => false])->withToken(env('OPENAI_API_KEY'))->post('https://api.openai.com/v1/chat/completions', [
-        'model' => 'gpt-4o-mini',
-        'messages' => [
-            ['role' => 'user', 'content' => 'write a haiku about AI']
-        ],
-        'stream' => false, // or true if you want streaming
-    ]);
-
-    return $response->json()['choices'][0]['message']['content'] ?? 'No response';
-});
 // Route::get('/','HomeController@loginPage');
 Route::get('/', function () {
     if (session("branch") == "") {
@@ -1284,10 +1272,6 @@ Route::middleware(['statusCheck'])->group(function () {
     /******************************* OPENING CLOSING STARTS HERE **********************************/
     Route::get('/opening-closing', [OpeningClosingController::class, 'index'])->name("opening.closing");
     /******************************* OPENING CLOSING ENDS HERE **********************************/
-
-    /******************************* OPEN AI LINKS START **********************************/
-    Route::get('/generate-story-stream', [App\Http\Controllers\OpenAIController::class, 'generateStory']);
-    /******************************* OPEN AI LINKS END **********************************/
 });
 
 
@@ -1296,12 +1280,6 @@ Route::middleware(['statusCheck'])->group(function () {
 
 Route::group(['middleware' => ['auth']], function () {
     Route::get('/chat', \App\Livewire\Chat::class)->name('chat');
-    Route::get('/chats', [ChatController::class, 'index'])->name('chat.index');
-    Route::get('/forecast-chat', \App\Livewire\ForecastChat::class)->name('forecast.chat');
-
-    // Test routes for forecast service
-    Route::get('/test-forecast', [App\Http\Controllers\ForecastTestController::class, 'test'])->name('test.forecast');
-    Route::get('/test-date-parsing', [App\Http\Controllers\ForecastTestController::class, 'testDateParsing'])->name('test.date.parsing');
 });
 
 Route::middleware(['web', 'auth'])->group(function () {
