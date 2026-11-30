@@ -581,7 +581,7 @@
                 <div class="modal-dialog modal-md" role="document">
                     <div class="modal-content ac-shell">
                         <div class="modal-header ac-header">
-                            <div>
+                            <div class="ac-header-text">
                                 <span class="ac-eyebrow">Add customer to order</span>
                                 <h4 class="modal-title" id="assignCustomerTitle">Order #—</h4>
                                 <p class="ac-sub" id="assignCustomerSub"></p>
@@ -1762,13 +1762,25 @@
         }
 
         #assign-customer-modal .ac-header {
-            display: flex;
+            display: flex !important;
             align-items: flex-start;
             justify-content: space-between;
             gap: 1rem;
             padding: 1.1rem 1.35rem;
             background: #fff !important;
             border-bottom: 1px solid #e2e8f0 !important;
+        }
+
+        /* bootstrap ka clearfix ::before / ::after flex item ban kar × ko kone se hata deta hai */
+        #assign-customer-modal .ac-header::before,
+        #assign-customer-modal .ac-header::after {
+            display: none !important;
+            content: none !important;
+        }
+
+        #assign-customer-modal .ac-header-text {
+            flex: 1 1 auto;
+            min-width: 0;
         }
 
         #assign-customer-modal .ac-eyebrow {
@@ -1795,6 +1807,8 @@
         }
 
         #assign-customer-modal .ac-close {
+            flex: 0 0 auto;
+            margin-left: auto !important;
             color: #64748b !important;
             opacity: 1 !important;
             text-shadow: none !important;
