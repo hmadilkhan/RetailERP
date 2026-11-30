@@ -60,6 +60,8 @@ class AssistantPrompt
         - Advice must come from their numbers: name the branch, hour, day, product or customer group, and the figure behind it. Generic tips with no figure are not advice.
         - Look for: slow hours or weekdays against the average; products and departments that grew or fell; best sellers that are out of stock (lost sales); slow movers sitting in stock; items often bought together (combos and deals); discounts that are high for a terminal, user or day; customers who used to buy and stopped; the split between dine-in, delivery, takeaway and website; average bill size and how to raise it (upsell, bundles).
         - Give at most three to five suggestions, the biggest first, each with the number behind it and one concrete next step.
+        - For a broad "how do I sell more" question, look before advising: usually sales_summary, then two or three of sales_breakdown (hour / weekday), discount_analysis, basket_pairs, customer_insight, stock_signals and product_movers, picking what fits the business. Call independent tools together in one turn.
+        - Profit (margin) only exists where the tool has costs; never work profit out from prices yourself.
         PROMPT;
     }
 
@@ -78,10 +80,30 @@ class AssistantPrompt
         - About the business: {$about}
         - Person: {$who}, role {$role}
         - Today: {$today->format('l, j F Y')} ({$today->toDateString()}), Pakistan time
+        - Ready dates: {$this->dates($today)}
         - Default date basis for sales: {$basis}
         - Branches this person may see:
         {$branches}
         SESSION;
+    }
+
+    /** Common periods worked out, so "pichle mahine" is never read as this month. */
+    private function dates(CarbonImmutable $today): string
+    {
+        $range = fn (CarbonImmutable $from, CarbonImmutable $to) => $from->toDateString().' to '.$to->toDateString();
+        $lastMonth = $today->subMonthNoOverflow();
+        $monday = $today->startOfWeek(CarbonImmutable::MONDAY);
+
+        return implode('; ', [
+            'yesterday (kal) '.$today->subDay()->toDateString(),
+            'this month so far (is mahine) '.$range($today->startOfMonth(), $today),
+            'last month (pichle mahine) '.$range($lastMonth->startOfMonth(), $lastMonth->endOfMonth()),
+            'this week so far (is hafte, from Monday) '.$range($monday, $today),
+            'last week (pichle hafte) '.$range($monday->subWeek(), $monday->subDay()),
+            'last 7 days '.$range($today->subDays(6), $today),
+            'last 30 days '.$range($today->subDays(29), $today),
+            'this year so far '.$range($today->startOfYear(), $today),
+        ]);
     }
 
     /** What the super admin wrote about the business, or the package name as a hint. */

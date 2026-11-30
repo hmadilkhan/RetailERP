@@ -10,13 +10,19 @@ use App\Services\AiAssistant\AssistantUser;
  */
 class ToolRegistry
 {
-    /** @var array<int, class-string<Tool>> AI.2 overview tools; AI.3 adds the growth tools */
+    /** @var array<int, class-string<Tool>> AI.2 overview tools, AI.3 growth tools */
     public const TOOLS = [
         SalesSummaryTool::class,
         SalesTrendTool::class,
         SalesBreakdownTool::class,
         TopProductsTool::class,
         ProductMoversTool::class,
+        BasketPairsTool::class,
+        CustomerInsightTool::class,
+        DiscountAnalysisTool::class,
+        StockSignalsTool::class,
+        ForecastTool::class,
+        MarginTool::class,
     ];
 
     /** @param  array<int, class-string<Tool>>|null  $classes */

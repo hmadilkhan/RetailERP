@@ -52,6 +52,7 @@ class SalesInsightService
         'order_mode' => 'r.order_mode_id',
         'channel' => 'r.web',
         'sales_person' => 'r.sales_person_id',
+        'user' => 'r.userid',
     ];
 
     /**
@@ -68,7 +69,8 @@ class SalesInsightService
 
             $rows = $this->select("
                 SELECT grp, kind, COUNT(*) AS receipts, SUM(gross) AS gross, SUM(discount) AS discount, SUM(tax) AS tax,
-                       SUM(charges) AS charges, SUM(net) AS net
+                       SUM(charges) AS charges, SUM(net) AS net, SUM(discount > 0) AS discounted,
+                       SUM(gross > 0 AND discount / gross >= 0.3) AS heavy
                 FROM (
                     SELECT {$by} AS grp, CASE WHEN r.status = 14 THEN 'return' ELSE 'sale' END AS kind,
                         r.total_amount + 0 AS net,
@@ -90,7 +92,7 @@ class SalesInsightService
 
             foreach ($rows as $row) {
                 $key = (string) $row->grp;
-                $out[$key] ??= ['receipts' => 0, 'gross' => 0.0, 'discount' => 0.0, 'tax' => 0.0, 'charges' => 0.0, 'net' => 0.0, 'return_receipts' => 0, 'returns' => 0.0];
+                $out[$key] ??= ['receipts' => 0, 'gross' => 0.0, 'discount' => 0.0, 'tax' => 0.0, 'charges' => 0.0, 'net' => 0.0, 'return_receipts' => 0, 'returns' => 0.0, 'discounted' => 0, 'heavy' => 0];
 
                 if ($row->kind === 'return') {
                     // A web return's total is the refunded amount (SalesReturnDuplicateService).
@@ -104,6 +106,9 @@ class SalesInsightService
                     $out[$key][$field] += (float) $row->{$field};
                 }
                 $out[$key]['receipts'] += (int) $row->receipts;
+                $out[$key]['discounted'] += (int) $row->discounted;
+                // discount of 30% of gross or more on one receipt
+                $out[$key]['heavy'] += (int) $row->heavy;
             }
 
             ksort($out);
@@ -239,7 +244,7 @@ class SalesInsightService
                 ->pluck('terminal_name', 'terminal_id')->mapWithKeys(fn ($n, $id) => [(string) $id => (string) $n])->all(),
             'payment_mode' => DB::table('sales_payment')->pluck('payment_mode', 'payment_id')->mapWithKeys(fn ($n, $id) => [(string) $id => (string) $n])->all(),
             'order_mode' => DB::table('sales_order_mode')->pluck('order_mode', 'order_mode_id')->mapWithKeys(fn ($n, $id) => [(string) $id => (string) $n])->all(),
-            'sales_person' => DB::table('user_details')->whereIn('id', $ids)->pluck('fullname', 'id')->mapWithKeys(fn ($n, $id) => [(string) $id => (string) $n])->all(),
+            'sales_person', 'user' => DB::table('user_details')->whereIn('id', $ids)->pluck('fullname', 'id')->mapWithKeys(fn ($n, $id) => [(string) $id => (string) $n])->all(),
             'channel' => ['0' => 'POS', '1' => 'Website'],
             'weekday' => ['1' => 'Sunday', '2' => 'Monday', '3' => 'Tuesday', '4' => 'Wednesday', '5' => 'Thursday', '6' => 'Friday', '7' => 'Saturday'],
             default => [],
@@ -252,7 +257,7 @@ class SalesInsightService
      * @param  array<int, int>  $branches
      * @return array{0: string, 1: array<int, mixed>}
      */
-    private function scope(array $branches, string $from, string $to, string $basis, string $status): array
+    protected function scope(array $branches, string $from, string $to, string $basis, string $status): array
     {
         $in = self::ids($branches);
 
@@ -275,7 +280,7 @@ class SalesInsightService
     }
 
     /** @return array<int, object> */
-    private function select(string $sql, array $bindings): array
+    protected function select(string $sql, array $bindings): array
     {
         $seconds = max(1, (int) round((int) config('ai_assistant.query_timeout_ms') / 1000));
 
@@ -284,13 +289,13 @@ class SalesInsightService
     }
 
     /** Results kept for 10 minutes: a chat asks the same period again and again. */
-    private function cached(string $what, array $args, \Closure $work): mixed
+    protected function cached(string $what, array $args, \Closure $work): mixed
     {
         return Cache::remember('ai-sales:'.$what.':'.md5(json_encode($args)), 600, $work);
     }
 
     /** @param  array<int, int>  $branches */
-    private static function ids(array $branches): string
+    protected static function ids(array $branches): string
     {
         return implode(',', array_map('intval', $branches ?: [0]));
     }
