@@ -74,7 +74,7 @@ class Customer extends Model
       AND receipt_no = 0),0))
 FROM
   customer_account
-WHERE cust_id = a.id  AND receipt_no != 0 ) as balance, a.id, a.image,d.branch_name, a.name,a.is_mobile_app_user, a.mobile, a.nic, a.credit_limit,a.status_id, b.status_name,a.slug  FROM customers a
+WHERE cust_id = a.id  AND receipt_no != 0 ) as balance, a.id, a.image,d.branch_name, a.name,a.is_mobile_app_user, a.mobile, a.nic, a.credit_limit,a.status_id, b.status_name,a.slug,a.customer_area  FROM customers a
             INNER JOIN accessibility_mode b ON b.status_id = a.status_id
             INNER JOIN user_authorization c ON c.user_id = a.user_id
             INNER JOIN branch d ON d.branch_id = c.branch_id
@@ -89,7 +89,7 @@ WHERE cust_id = a.id  AND receipt_no != 0 ) as balance, a.id, a.image,d.branch_n
       AND receipt_no = 0),0))
 FROM
   customer_account
-WHERE cust_id = a.id  AND receipt_no != 0 ) as balance, a.id, a.image,d.branch_name, a.name,a.is_mobile_app_user, a.mobile, a.nic, a.credit_limit,a.status_id, b.status_name,a.slug  FROM customers a
+WHERE cust_id = a.id  AND receipt_no != 0 ) as balance, a.id, a.image,d.branch_name, a.name,a.is_mobile_app_user, a.mobile, a.nic, a.credit_limit,a.status_id, b.status_name,a.slug,a.customer_area  FROM customers a
             INNER JOIN accessibility_mode b ON b.status_id = a.status_id
             INNER JOIN branch d ON d.branch_id = a.branch_id
             WHERE a.status_id IN(1,2) ' . $webfilter);

@@ -22,7 +22,7 @@
                         <img class="h-11 w-11 rounded-lg object-cover ring-1 ring-erp-line" src="{{ asset('storage/images/customers/'.(!empty($value->image) ? $value->image : 'placeholder.jpg')) }}" alt="{{ $value->name }}">
                         <div>
                             <div class="font-bold text-erp-ink">{{ $value->name }}</div>
-                            <div class="text-xs text-erp-mute">{{ $value->customer_area ?: 'No area added' }}</div>
+                            <div class="text-xs text-erp-mute">{{ ($value->customer_area ?? '') ?: 'No area added' }}</div>
                         </div>
                     </div>
                 </td>
