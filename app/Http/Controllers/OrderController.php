@@ -24,6 +24,7 @@ use App\Models\ServiceProviderOrders;
 use App\Models\ServiceProviderLedger;
 use App\Models\ServiceProviderRelation;
 use App\Services\OrderService;
+use App\Services\Orders\OrderCustomerService;
 use App\Services\Shopify\ShopifySyncService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -390,6 +391,40 @@ class OrderController extends Controller
         return response()->json(['customers' => $customers, 'mobile' => $mobile]);
     }
 
+
+    /** Orders View: bina customer wale order ke liye customer search (mobile / naam). */
+    public function searchOrderCustomers(Request $request, OrderCustomerService $service)
+    {
+        $order = $service->order((int) $request->input('order_id'));
+        if (!$order) {
+            return response()->json(['error' => 'Order not found.'], 404);
+        }
+
+        return response()->json([
+            'customers' => $service->search($order, (string) $request->input('q', ''), $request->boolean('all_branches')),
+        ]);
+    }
+
+    /** Orders View: khali order pe customer lagana (+ order ki customer ledger rows). */
+    public function assignOrderCustomer(Request $request, int $id, OrderCustomerService $service)
+    {
+        $request->validate(['customer_id' => 'required|integer|min:1']);
+
+        try {
+            $result = $service->assign($id, (int) $request->input('customer_id'));
+        } catch (\RuntimeException $e) {
+            return response()->json(['error' => $e->getMessage()], 422);
+        }
+
+        return response()->json([
+            'customer' => [
+                'id' => $result['customer']->id,
+                'name' => $result['customer']->name,
+                'mobile' => $result['customer']->mobile,
+            ],
+            'ledger_rows_moved' => $result['moved'],
+        ]);
+    }
 
     public function getOrderById(Request $request, order $order)
     {

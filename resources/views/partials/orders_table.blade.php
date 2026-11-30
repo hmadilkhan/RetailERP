@@ -733,7 +733,19 @@
                         <td>{{ $order->branch_name }}</td>
                         <td>{{ $order->terminal_name }}</td>
                         <td>{{ $order->receipt_no }}</td>
-                        <td>{{ $order->name }}</td>
+                        <td class="order-customer-cell">
+                            @if (\App\Services\Orders\OrderCustomerService::needsCustomer($order))
+                                <button type="button" class="order-add-customer-btn"
+                                    data-order-id="{{ $order->id }}"
+                                    data-receipt="{{ $order->receipt_no }}"
+                                    data-branch="{{ $order->branch_name }}"
+                                    data-amount="{{ $order->total_amount }}"
+                                    data-payment="{{ $order->payment_mode }}"
+                                    data-credit="{{ (int) $order->payment_id === 3 ? 1 : 0 }}">+ Add Customer</button>
+                            @else
+                                {{ $order->name }}
+                            @endif
+                        </td>
                         <td class="order-mobile-cell">
                             @if (!empty($order->mobile))
                                 @php

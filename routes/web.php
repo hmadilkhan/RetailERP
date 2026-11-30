@@ -777,6 +777,8 @@ Route::middleware(['statusCheck'])->group(function () {
     Route::get('/orders-view-new', [OrderController::class, 'ordersviewnew']);
     Route::get('/get-pos-orders-new', [OrderController::class, 'getNewPOSOrders']);
     Route::get('/get-mobile-orders-history', [OrderController::class, 'getMobileOrdersHistory']);
+    Route::get('/orders/customer-search', [OrderController::class, 'searchOrderCustomers']);
+    Route::post('/orders/{id}/assign-customer', [OrderController::class, 'assignOrderCustomer'])->whereNumber('id');
     Route::post('/make-receipt-void', [OrderController::class, 'makeReceiptVoid']);
     Route::post('/apply-discount', [OrderController::class, 'applyDiscount']);
     Route::post('/make-receipt-delivered', [OrderController::class, 'makeReceiptDelivered']);

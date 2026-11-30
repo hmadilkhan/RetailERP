@@ -576,6 +576,42 @@
                 </div>
             </div>
 
+            <div class="modal fade modal-flex" id="assign-customer-modal" tabindex="-1" role="dialog"
+                aria-labelledby="assignCustomerTitle">
+                <div class="modal-dialog modal-md" role="document">
+                    <div class="modal-content ac-shell">
+                        <div class="modal-header ac-header">
+                            <div>
+                                <span class="ac-eyebrow">Add customer to order</span>
+                                <h4 class="modal-title" id="assignCustomerTitle">Order #—</h4>
+                                <p class="ac-sub" id="assignCustomerSub"></p>
+                            </div>
+                            <button type="button" class="close ac-close" data-dismiss="modal" aria-label="Close">
+                                <span aria-hidden="true">&times;</span>
+                            </button>
+                        </div>
+                        <div class="modal-body ac-body">
+                            <label class="ac-label" for="assignCustomerSearch">Search by mobile or name</label>
+                            <input type="text" id="assignCustomerSearch" class="form-control ac-input"
+                                placeholder="e.g. 0300 123 4567" autocomplete="off">
+                            <label class="ac-check">
+                                <input type="checkbox" id="assignCustomerAllBranches">
+                                Search all branches of the company
+                            </label>
+                            <div id="assignCustomerResults" class="ac-results">
+                                <div class="ac-empty">Type at least 3 digits of the mobile number.</div>
+                            </div>
+                            <div id="assignCustomerCredit" class="ac-warning" style="display:none;"></div>
+                            <div id="assignCustomerError" class="ac-error" style="display:none;"></div>
+                        </div>
+                        <div class="modal-footer ac-footer">
+                            <button type="button" class="btn btn-light ac-btn-cancel" data-dismiss="modal">Cancel</button>
+                            <button type="button" class="btn ac-btn-save" id="assignCustomerSave" disabled>Save customer</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <div class="modal fade modal-flex in" id="void-modal" tabindex="-1" role="dialog">
                 <div class="modal-dialog modal-md" role="document">
                     <input type="hidden" name="voidId" id="voidId" class="form-control" />
@@ -1698,6 +1734,215 @@
                 font-size: 0.78rem;
             }
         }
+
+        /* Add customer to order (customer_id = 0) */
+        .order-add-customer-btn {
+            border: 1px dashed #0d9488;
+            background: rgba(13, 148, 136, 0.06);
+            color: #0f766e;
+            font-weight: 700;
+            font-size: 0.78rem;
+            border-radius: 6px;
+            padding: 0.2rem 0.55rem;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+
+        .order-add-customer-btn:hover {
+            background: rgba(13, 148, 136, 0.14);
+        }
+
+        #assign-customer-modal .ac-shell {
+            border: 1px solid #d8e1ec;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 24px 48px rgba(15, 23, 42, 0.14);
+            background: #fff;
+            color: #0f172a;
+        }
+
+        #assign-customer-modal .ac-header {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 1rem;
+            padding: 1.1rem 1.35rem;
+            background: #fff !important;
+            border-bottom: 1px solid #e2e8f0 !important;
+        }
+
+        #assign-customer-modal .ac-eyebrow {
+            display: block;
+            color: #64748b;
+            font-size: 0.68rem;
+            font-weight: 800;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+        }
+
+        #assign-customer-modal .modal-title {
+            margin: 0.25rem 0 0 !important;
+            color: #0f172a !important;
+            font-size: 1.25rem !important;
+            font-weight: 800 !important;
+        }
+
+        #assign-customer-modal .ac-sub {
+            margin: 0.3rem 0 0;
+            color: #64748b;
+            font-size: 0.82rem;
+            font-weight: 600;
+        }
+
+        #assign-customer-modal .ac-close {
+            color: #64748b !important;
+            opacity: 1 !important;
+            text-shadow: none !important;
+            font-size: 1.5rem;
+            margin: 0;
+            padding: 0.15rem 0.25rem;
+        }
+
+        #assign-customer-modal .ac-body {
+            padding: 1rem 1.35rem 1.2rem !important;
+            background: #f8fafc !important;
+        }
+
+        #assign-customer-modal .ac-label {
+            display: block;
+            margin-bottom: 0.35rem;
+            color: #334155;
+            font-size: 0.8rem;
+            font-weight: 700;
+        }
+
+        #assign-customer-modal .ac-input {
+            border-radius: 8px;
+            border: 1px solid #cbd5e1;
+            padding: 0.55rem 0.75rem;
+            font-size: 0.95rem;
+        }
+
+        #assign-customer-modal .ac-check {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            margin: 0.55rem 0 0.75rem;
+            color: #475569;
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        #assign-customer-modal .ac-results {
+            max-height: 18rem;
+            overflow-y: auto;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            background: #fff;
+        }
+
+        #assign-customer-modal .ac-row {
+            display: flex;
+            align-items: center;
+            gap: 0.65rem;
+            padding: 0.6rem 0.8rem;
+            border-bottom: 1px solid #f1f5f9;
+            cursor: pointer;
+            margin: 0;
+        }
+
+        #assign-customer-modal .ac-row:last-child {
+            border-bottom: 0;
+        }
+
+        #assign-customer-modal .ac-row:hover {
+            background: #f8fafc;
+        }
+
+        #assign-customer-modal .ac-row.is-selected {
+            background: rgba(13, 148, 136, 0.08);
+        }
+
+        #assign-customer-modal .ac-row-main {
+            flex: 1;
+            min-width: 0;
+        }
+
+        #assign-customer-modal .ac-row-name {
+            display: block;
+            color: #0f172a;
+            font-weight: 700;
+            font-size: 0.88rem;
+        }
+
+        #assign-customer-modal .ac-row-meta {
+            display: block;
+            color: #64748b;
+            font-size: 0.76rem;
+        }
+
+        #assign-customer-modal .ac-row-orders {
+            color: #475569;
+            font-size: 0.74rem;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        #assign-customer-modal .ac-empty {
+            padding: 1rem;
+            text-align: center;
+            color: #64748b;
+            font-size: 0.84rem;
+        }
+
+        #assign-customer-modal .ac-warning {
+            margin-top: 0.75rem;
+            padding: 0.6rem 0.8rem;
+            border-radius: 8px;
+            border: 1px solid #fde68a;
+            background: #fffbeb;
+            color: #92400e;
+            font-size: 0.8rem;
+            font-weight: 600;
+        }
+
+        #assign-customer-modal .ac-error {
+            margin-top: 0.75rem;
+            padding: 0.6rem 0.8rem;
+            border-radius: 8px;
+            border: 1px solid #fecaca;
+            background: #fef2f2;
+            color: #b91c1c;
+            font-size: 0.8rem;
+            font-weight: 600;
+        }
+
+        #assign-customer-modal .ac-footer {
+            padding: 0.8rem 1.35rem 1rem !important;
+            background: #fff !important;
+            border-top: 1px solid #e2e8f0 !important;
+        }
+
+        #assign-customer-modal .ac-btn-cancel {
+            border: 1px solid #d8e1ec;
+            color: #334155;
+            font-weight: 700;
+            border-radius: 8px;
+        }
+
+        #assign-customer-modal .ac-btn-save {
+            background: #0d9488;
+            border: 1px solid #0d9488;
+            color: #fff;
+            font-weight: 700;
+            border-radius: 8px;
+        }
+
+        #assign-customer-modal .ac-btn-save:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
+        }
     </style>
 
 @endsection
@@ -2077,6 +2322,164 @@
                 window.openCustomersByMobile($(this).attr('data-mobile'));
             }
         });
+
+        // Add customer to an order that has none (customer_id = 0)
+        (function() {
+            var searchUrl = @json(url('orders/customer-search'));
+            var assignBase = @json(url('orders'));
+            var state = { orderId: null, button: null, selected: null, timer: null, xhr: null };
+            var $modal = $('#assign-customer-modal');
+
+            function esc(text) {
+                return $('<div>').text(text === null || text === undefined ? '' : String(text)).html();
+            }
+
+            function setResults(html) {
+                $('#assignCustomerResults').html(html);
+            }
+
+            function showError(msg) {
+                $('#assignCustomerError').text(msg || '').toggle(!!msg);
+            }
+
+            function selectCustomer(customer) {
+                state.selected = customer;
+                $('#assignCustomerSave').prop('disabled', !customer);
+            }
+
+            function runSearch() {
+                var q = $.trim($('#assignCustomerSearch').val());
+                var digits = q.replace(/\D/g, '');
+                selectCustomer(null);
+                showError('');
+                if ((digits.length ? digits.replace(/^(0092|92|0)/, '').length : q.length) < 3) {
+                    setResults('<div class="ac-empty">Type at least 3 digits of the mobile number.</div>');
+                    return;
+                }
+                if (state.xhr) {
+                    state.xhr.abort();
+                }
+                setResults('<div class="ac-empty">Searching...</div>');
+                state.xhr = $.ajax({
+                    url: searchUrl,
+                    type: 'GET',
+                    dataType: 'json',
+                    data: {
+                        order_id: state.orderId,
+                        q: q,
+                        all_branches: $('#assignCustomerAllBranches').is(':checked') ? 1 : 0
+                    },
+                    success: function(res) {
+                        var list = (res && res.customers) ? res.customers : [];
+                        if (!list.length) {
+                            setResults('<div class="ac-empty">No customer found' +
+                                ($('#assignCustomerAllBranches').is(':checked') ? '.' :
+                                    ' in this branch. Try "Search all branches".') + '</div>');
+                            return;
+                        }
+                        setResults(list.map(function(c, i) {
+                            return '<label class="ac-row" data-index="' + i + '">' +
+                                '<input type="radio" name="assignCustomerPick" value="' + c.id + '">' +
+                                '<span class="ac-row-main"><span class="ac-row-name">' + esc(c.name) + '</span>' +
+                                '<span class="ac-row-meta">' + esc(c.mobile || '-') + ' · ' + esc(c.branch_name || '-') +
+                                ' · #' + c.id + '</span></span>' +
+                                '<span class="ac-row-orders">' + c.orders + ' order' + (c.orders === 1 ? '' : 's') + '</span>' +
+                                '</label>';
+                        }).join(''));
+                        $('#assignCustomerResults').data('list', list);
+                    },
+                    error: function(xhr) {
+                        if (xhr.statusText === 'abort') {
+                            return;
+                        }
+                        setResults('');
+                        showError((xhr.responseJSON && xhr.responseJSON.error) || 'Could not search customers.');
+                    }
+                });
+            }
+
+            $(document).on('click', '#table_data .order-add-customer-btn', function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                var $b = $(this);
+                state.orderId = $b.data('order-id');
+                state.button = $b;
+                selectCustomer(null);
+                showError('');
+                $('#assignCustomerTitle').text('Order #' + state.orderId);
+                $('#assignCustomerSub').text(['Receipt ' + $b.data('receipt'), $b.data('branch'),
+                    'Rs ' + $b.data('amount'), $b.data('payment')].filter(Boolean).join(' · '));
+                $('#assignCustomerCredit').html($b.data('credit') == 1 ?
+                    '&#9888; This is a credit order. Its ledger entries (Rs ' + esc($b.data('amount')) +
+                    ' and any payments against it) will move to the selected customer.' : '').toggle($b.data('credit') == 1);
+                $('#assignCustomerSearch').val('');
+                $('#assignCustomerAllBranches').prop('checked', false);
+                setResults('<div class="ac-empty">Type at least 3 digits of the mobile number.</div>');
+                $modal.modal('show');
+            });
+
+            $modal.on('shown.bs.modal', function() {
+                $('#assignCustomerSearch').trigger('focus');
+            });
+
+            $(document).on('input', '#assignCustomerSearch', function() {
+                clearTimeout(state.timer);
+                state.timer = setTimeout(runSearch, 350);
+            });
+
+            $(document).on('change', '#assignCustomerAllBranches', runSearch);
+
+            $(document).on('change', '#assignCustomerResults input[name="assignCustomerPick"]', function() {
+                var list = $('#assignCustomerResults').data('list') || [];
+                var $row = $(this).closest('.ac-row');
+                $('#assignCustomerResults .ac-row').removeClass('is-selected');
+                $row.addClass('is-selected');
+                selectCustomer(list[$row.data('index')] || null);
+            });
+
+            $(document).on('click', '#assignCustomerSave', function() {
+                if (!state.selected || !state.orderId) {
+                    return;
+                }
+                var $save = $(this).prop('disabled', true).text('Saving...');
+                showError('');
+                $.ajax({
+                    url: assignBase + '/' + state.orderId + '/assign-customer',
+                    type: 'POST',
+                    dataType: 'json',
+                    data: {
+                        _token: "{{ csrf_token() }}",
+                        customer_id: state.selected.id
+                    },
+                    success: function(res) {
+                        var c = res.customer || state.selected;
+                        var $tr = state.button.closest('tr');
+                        $tr.find('.order-customer-cell').text(c.name || '');
+                        var $mobile = $tr.find('.order-mobile-cell').empty();
+                        if (c.mobile) {
+                            $('<button type="button" class="order-mobile-link"></button>')
+                                .attr('data-mobile', c.mobile).attr('title', 'View all customer profiles with this mobile')
+                                .text(c.mobile).appendTo($('<div class="order-mobile-wrap"></div>').appendTo($mobile));
+                        } else {
+                            $mobile.text('-');
+                        }
+                        $modal.modal('hide');
+                        var note = res.ledger_rows_moved > 0 ? ' ' + res.ledger_rows_moved + ' ledger entr' +
+                            (res.ledger_rows_moved === 1 ? 'y' : 'ies') + ' moved to this customer.' : '';
+                        if (typeof swal === 'function') {
+                            swal('Customer saved', (c.name || '') + ' added to order #' + state.orderId + '.' + note, 'success');
+                        }
+                    },
+                    error: function(xhr) {
+                        showError((xhr.responseJSON && (xhr.responseJSON.error || xhr.responseJSON.message)) ||
+                            'Could not save customer.');
+                    },
+                    complete: function() {
+                        $save.text('Save customer').prop('disabled', !state.selected);
+                    }
+                });
+            });
+        })();
 
         async function orderSeen(ReceiptNo) {
             $.ajax({
