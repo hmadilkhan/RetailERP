@@ -1096,6 +1096,9 @@
 
                 // Temporary: Admin ke liye Billing Section chhupao
                 $sidebarPages = \App\Support\AdminHiddenFeatures::filterSidebarPages($sidebarPages);
+
+                // AI Assistant Access sirf jab company pe assistant on ho
+                $sidebarPages = \App\Services\AiAssistant\AssistantAvailability::filterSidebarPages($sidebarPages, (int) session('company_id'));
             }
         }
 
@@ -1642,6 +1645,7 @@
     <script>
         (window.jQuery && window.jQuery.fn.select2) || document.write('<script src="{{ asset('components/select2/dist/js/select2.full.min.js') }}"><\/script>');
     </script>
+    @include('partials.ai-assistant-widget')
     @include('partials.v2-select2-script')
     @livewireScripts
 </body>

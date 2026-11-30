@@ -48,6 +48,9 @@ class Sidebar extends Component
         // Temporary: Admin ke liye Billing Section chhupao
         $result = \App\Support\AdminHiddenFeatures::filterSidebarPages($result);
 
+        // AI Assistant Access sirf jab company pe assistant on ho
+        $result = \App\Services\AiAssistant\AssistantAvailability::filterSidebarPages($result, (int) session('company_id'));
+
         return view('components.sidebar', compact('result'));
     }
 }

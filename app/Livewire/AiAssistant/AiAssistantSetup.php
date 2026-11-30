@@ -75,6 +75,7 @@ class AiAssistantSetup extends Component
         }
 
         AiAssistantSetting::updateOrCreate(['company_id' => (int) $this->companyId], $values);
+        AssistantAvailability::forget();
     }
 
     public function render()

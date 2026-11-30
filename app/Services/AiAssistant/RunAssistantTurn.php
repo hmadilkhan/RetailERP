@@ -85,7 +85,7 @@ class RunAssistantTurn
                 },
                 // A status line in the chat while a data tool's call is complete and about to run.
                 function (array $tool) use ($emit, $overLimit) {
-                    if (! $overLimit && $tool['name'] !== AssistantTools::OFFER_REPLIES) {
+                    if (! $overLimit && ! in_array($tool['name'], [AssistantTools::OFFER_REPLIES, AssistantTools::SHOW_CHART], true)) {
                         $emit('tool', ['name' => $tool['name']]);
                     }
                 },
@@ -107,7 +107,7 @@ class RunAssistantTurn
             $state = $calls === [] ? null : ['pending' => $calls, 'rounds' => $rounds];
 
             if ($live) {
-                $state = $this->runTools($user, $calls, $state);
+                $state = $this->runTools($user, $calls, $state, $emit);
             }
 
             $conversation->messages = $messages;
@@ -161,12 +161,28 @@ class RunAssistantTurn
      *
      * @param  array<int, array{id: string, name: string, input: array<string, mixed>}>  $calls
      * @param  array<string, mixed>  $state
+     * @param  Closure(string, array<string, mixed>): void  $emit
      * @return array<string, mixed>
      */
-    private function runTools(AssistantUser $user, array $calls, array $state): array
+    private function runTools(AssistantUser $user, array $calls, array $state, Closure $emit): array
     {
         foreach ($calls as $call) {
             if ($call['name'] === AssistantTools::OFFER_REPLIES) {
+                continue;
+            }
+
+            // A chart is drawn in the browser at once; the model only hears that it was shown.
+            if ($call['name'] === AssistantTools::SHOW_CHART) {
+                $chart = AssistantTools::chart($call['input']);
+
+                if ($chart) {
+                    $emit('chart', $chart);
+                }
+
+                $state['answered'][$call['id']] = $chart
+                    ? ['content' => 'Chart shown to the person under your message.', 'is_error' => false]
+                    : ['content' => 'Chart not drawn: it needs at least 2 labels and one series of numbers.', 'is_error' => true];
+
                 continue;
             }
 

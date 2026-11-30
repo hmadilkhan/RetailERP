@@ -156,6 +156,7 @@ return [
     'booking_slots' => 'فترات الحجز',
     'accounting_setup' => 'إعداد المحاسبة',
     'ai_assistant_setup' => 'إعداد مساعد الذكاء الاصطناعي',
+    'ai_assistant_access' => 'صلاحيات مساعد الذكاء الاصطناعي',
     'chart_of_accounts' => 'دليل الحسابات',
     'fiscal_years' => 'السنوات المالية',
     'journal_entries' => 'قيود اليومية',

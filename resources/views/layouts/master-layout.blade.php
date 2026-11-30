@@ -241,6 +241,7 @@
         //     // want to be respectful there is no need to bother him any more.
         // }
     </script> --}}
+    @include('partials.ai-assistant-widget')
 </body>
 
 </html>

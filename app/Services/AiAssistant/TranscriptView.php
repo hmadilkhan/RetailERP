@@ -14,7 +14,7 @@ class TranscriptView
     /** Starts the note sent with each message (time, date basis); the person's text is the block after it. */
     public const MARKER = '[Sent ';
 
-    /** @return array<int, array{role: string, text: string}> */
+    /** @return array<int, array{role: string, text: string, charts?: array<int, array<string, mixed>>}> */
     public static function of(AiConversation $conversation): array
     {
         $entries = [];
@@ -54,8 +54,14 @@ class TranscriptView
     private static function assistant(array $content): ?array
     {
         $text = '';
+        $charts = [];
 
         foreach ($content as $block) {
+            if (($block['type'] ?? null) === 'tool_use' && ($block['name'] ?? '') === AssistantTools::SHOW_CHART
+                && ($chart = AssistantTools::chart((array) ($block['input'] ?? [])))) {
+                $charts[] = $chart;
+            }
+
             if (($block['type'] ?? null) === 'text') {
                 $text .= $block['text'] ?? '';
             }
@@ -67,6 +73,10 @@ class TranscriptView
             }
         }
 
-        return trim($text) === '' ? null : ['role' => 'assistant', 'text' => trim($text)];
+        if (trim($text) === '' && $charts === []) {
+            return null;
+        }
+
+        return ['role' => 'assistant', 'text' => trim($text)] + ($charts ? ['charts' => $charts] : []);
     }
 }

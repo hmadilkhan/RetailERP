@@ -16,6 +16,12 @@ class AssistantTools
 
     public const MAX_REPLY_CHARS = 60;
 
+    public const SHOW_CHART = 'show_chart';
+
+    private const CHART_POINTS = 40;
+
+    private const CHART_SERIES = 3;
+
     public function __construct(private ToolRegistry $registry) {}
 
     /** @return array<int, array<string, mixed>> */
@@ -24,9 +30,75 @@ class AssistantTools
         // Every call's input streams as it is written, so an offer's message
         // shows word by word. The input is then not validated by the API;
         // each tool checks its own.
-        $tools = [...$this->registry->definitionsFor($user), self::offerReplies()];
+        $tools = [...$this->registry->definitionsFor($user), self::showChart(), self::offerReplies()];
 
         return array_map(fn (array $tool) => [...$tool, 'eager_input_streaming' => true], $tools);
+    }
+
+    /** @return array<string, mixed> */
+    private static function showChart(): array
+    {
+        return [
+            'name' => self::SHOW_CHART,
+            'description' => 'Draw a small chart in the chat, under your message. Use it when a trend or a comparison of 4 or more values is clearer as a picture '
+                .'(sales by day or month, branches, hours, weekdays, top products). Copy the values exactly from a tool result in this conversation; never make them up. '
+                .'At most one chart per answer. Call it together with offer_replies, or before it.',
+            'input_schema' => [
+                'type' => 'object',
+                'properties' => [
+                    'title' => ['type' => 'string', 'description' => 'Short title, in the chat\'s language.'],
+                    'type' => ['type' => 'string', 'enum' => ['bar', 'line'], 'description' => 'line for time, bar for comparing things.'],
+                    'labels' => ['type' => 'array', 'items' => ['type' => 'string'], 'maxItems' => self::CHART_POINTS, 'description' => 'One label per point (day, month, branch...). Keep them short.'],
+                    'series' => [
+                        'type' => 'array',
+                        'maxItems' => self::CHART_SERIES,
+                        'items' => [
+                            'type' => 'object',
+                            'properties' => [
+                                'name' => ['type' => 'string'],
+                                'values' => ['type' => 'array', 'items' => ['type' => 'number']],
+                            ],
+                            'required' => ['name', 'values'],
+                            'additionalProperties' => false,
+                        ],
+                    ],
+                    'unit' => ['type' => 'string', 'enum' => ['Rs', 'qty', '%', 'receipts'], 'description' => 'What the values are.'],
+                ],
+                'required' => ['title', 'type', 'labels', 'series'],
+                'additionalProperties' => false,
+            ],
+        ];
+    }
+
+    /**
+     * The chart as the browser draws it, or null when the input cannot make one.
+     *
+     * @param  array<string, mixed>  $input
+     * @return array{title: string, type: string, unit: ?string, labels: array<int, string>, series: array<int, array{name: string, values: array<int, float>}>}|null
+     */
+    public static function chart(array $input): ?array
+    {
+        $labels = collect(is_array($input['labels'] ?? null) ? $input['labels'] : [])
+            ->take(self::CHART_POINTS)->map(fn ($l) => mb_substr(is_scalar($l) ? (string) $l : '', 0, 30))->values()->all();
+
+        $series = collect(is_array($input['series'] ?? null) ? $input['series'] : [])->take(self::CHART_SERIES)
+            ->filter(fn ($s) => is_array($s) && is_array($s['values'] ?? null))
+            ->map(fn ($s) => [
+                'name' => mb_substr(is_scalar($s['name'] ?? null) ? (string) $s['name'] : '', 0, 40),
+                'values' => collect($s['values'])->take(count($labels))->map(fn ($v) => is_numeric($v) ? (float) $v : 0.0)->values()->all(),
+            ])->values()->all();
+
+        if (count($labels) < 2 || $series === []) {
+            return null;
+        }
+
+        return [
+            'title' => mb_substr(is_scalar($input['title'] ?? null) ? (string) $input['title'] : '', 0, 80),
+            'type' => ($input['type'] ?? null) === 'line' ? 'line' : 'bar',
+            'unit' => in_array($input['unit'] ?? null, ['Rs', 'qty', '%', 'receipts'], true) ? $input['unit'] : null,
+            'labels' => $labels,
+            'series' => $series,
+        ];
     }
 
     /** @return array<string, mixed> */

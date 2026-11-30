@@ -5,6 +5,7 @@ namespace App\Services\AiAssistant;
 use App\Models\AiAssistant\AiAssistantSetting;
 use App\Models\AiAssistant\AiAssistantUser;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Collection;
 
 /**
  * Where the assistant appears: an API key is set, the super admin switched it
@@ -18,9 +19,30 @@ class AssistantAvailability
         return filled(config('ai_assistant.api_key'));
     }
 
+    /** @var array{request: ?int, rows: array<int, ?AiAssistantSetting>} one read per request: the widget and the sidebar both ask on every page */
+    private static array $memo = ['request' => null, 'rows' => []];
+
     public function setting(int $companyId): ?AiAssistantSetting
     {
-        return $companyId > 0 ? AiAssistantSetting::forCompany($companyId) : null;
+        if ($companyId <= 0) {
+            return null;
+        }
+
+        $request = spl_object_id(request());
+
+        if (self::$memo['request'] !== $request) {
+            self::$memo = ['request' => $request, 'rows' => []];
+        }
+
+        return array_key_exists($companyId, self::$memo['rows'])
+            ? self::$memo['rows'][$companyId]
+            : self::$memo['rows'][$companyId] = AiAssistantSetting::forCompany($companyId);
+    }
+
+    /** After a setting is saved in this same request (setup screen). */
+    public static function forget(): void
+    {
+        self::$memo = ['request' => null, 'rows' => []];
     }
 
     public function enabledFor(int $companyId): bool
@@ -62,6 +84,16 @@ class AssistantAvailability
     public function dailyCalls(int $companyId): int
     {
         return $this->setting($companyId)?->dailyCalls() ?? (int) config('ai_assistant.daily_calls');
+    }
+
+    /** The assistant's menu pages are hidden where it is not on for the company. */
+    public static function filterSidebarPages(Collection $pages, int $companyId): Collection
+    {
+        if (app(self::class)->enabledFor($companyId)) {
+            return $pages;
+        }
+
+        return $pages->reject(fn ($page) => in_array($page->page_url ?? null, ['ai-assistant-access'], true))->values();
     }
 
     public function name(): string
