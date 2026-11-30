@@ -54,6 +54,15 @@
                 <input type="number" min="1" wire:model="dailyCalls" placeholder="{{ $defaultDaily }}" class="{{ $inputClass }}">
                 @error('dailyCalls') <span class="mt-1 block text-xs font-semibold text-rose-600">{{ $message }}</span> @enderror
             </label>
+
+            <label class="block md:col-span-4">
+                <span class="{{ $labelClass }}">About the business</span>
+                <textarea wire:model="businessNote" rows="2" maxlength="500"
+                          placeholder="e.g. Laundry and dry cleaning: products are cleaning services, orders are delivered a few days after booking."
+                          class="mt-2 w-full rounded-lg border-erp-line text-sm shadow-sm focus:border-erp focus:ring-erp"></textarea>
+                <span class="mt-1 block text-xs text-erp-mute">The assistant reads this so its advice fits the business. Empty = it only knows the package (retail / restaurant).</span>
+                @error('businessNote') <span class="mt-1 block text-xs font-semibold text-rose-600">{{ $message }}</span> @enderror
+            </label>
         </div>
 
         <div class="flex flex-wrap items-center gap-2 border-t border-erp-line px-5 py-4">

@@ -59,9 +59,12 @@ class RunAssistantTurn
         $first = true;
         $reply = null;
         $offer = null;
+        // Text from a later model call in this step starts a paragraph of its own.
+        $wrote = false;
 
         while (true) {
             $overLimit = $rounds > $maxRounds;
+            $newCall = true;
 
             $messages = $conversation->messages ?? [];
             $messages[] = ['role' => 'user', 'content' => $content];
@@ -70,7 +73,16 @@ class RunAssistantTurn
                 $system,
                 $definitions,
                 $messages,
-                fn (string $delta) => $emit('text', ['delta' => $delta]),
+                function (string $delta) use ($emit, &$wrote, &$newCall) {
+                    if ($newCall && $wrote && trim($delta) !== '') {
+                        $delta = "\n\n".ltrim($delta);
+                    }
+                    if (trim($delta) !== '') {
+                        $newCall = false;
+                        $wrote = true;
+                    }
+                    $emit('text', ['delta' => $delta]);
+                },
                 // A status line in the chat while a data tool's call is complete and about to run.
                 function (array $tool) use ($emit, $overLimit) {
                     if (! $overLimit && $tool['name'] !== AssistantTools::OFFER_REPLIES) {

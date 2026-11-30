@@ -19,6 +19,8 @@ return new class extends Migration
                 $table->string('date_basis', 10)->default('receipt');
                 // Din bhar ki model calls (NULL = config ai_assistant.daily_calls)
                 $table->unsignedInteger('daily_calls')->nullable();
+                // Business kya karta hai (laundry, restaurant, wholesale…) — prompt me jata hai, taake mashware usi hisaab se hon
+                $table->string('business_note', 500)->nullable();
                 $table->unsignedBigInteger('enabled_by')->nullable();
                 $table->timestamp('enabled_at')->nullable();
                 $table->timestamps();

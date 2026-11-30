@@ -16,6 +16,7 @@ class AiAssistantSetup extends Component
     public $companyId = '';
     public $dateBasis = 'receipt';
     public $dailyCalls = '';
+    public $businessNote = '';
 
     public function mount(): void
     {
@@ -28,6 +29,7 @@ class AiAssistantSetup extends Component
         $setting = AiAssistantSetting::forCompany((int) $this->companyId);
         $this->dateBasis = $setting->date_basis ?? 'receipt';
         $this->dailyCalls = $setting?->daily_calls ?? '';
+        $this->businessNote = $setting?->business_note ?? '';
     }
 
     public function enable(): void
@@ -55,9 +57,14 @@ class AiAssistantSetup extends Component
             'companyId' => 'required|integer|exists:company,company_id',
             'dateBasis' => 'required|in:'.implode(',', AiAssistantSetting::DATE_BASES),
             'dailyCalls' => 'nullable|integer|min:1|max:100000',
-        ], [], ['companyId' => 'company', 'dailyCalls' => 'daily limit']);
+            'businessNote' => 'nullable|string|max:500',
+        ], [], ['companyId' => 'company', 'dailyCalls' => 'daily limit', 'businessNote' => 'about the business']);
 
-        $values = ['date_basis' => $this->dateBasis, 'daily_calls' => $this->dailyCalls === '' ? null : (int) $this->dailyCalls];
+        $values = [
+            'date_basis' => $this->dateBasis,
+            'daily_calls' => $this->dailyCalls === '' ? null : (int) $this->dailyCalls,
+            'business_note' => trim((string) $this->businessNote) ?: null,
+        ];
 
         if ($enabled !== null) {
             $values['enabled'] = $enabled;
