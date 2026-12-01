@@ -44,7 +44,8 @@ class AiAssistantController extends Controller
      * One step of the chat, answered as a stream of server-sent events:
      * `text` (a piece of the reply), `reset` (discard the pieces so far),
      * `tool` (a data tool is running — for a status line), `replies`
-     * (follow-up buttons), `continue` (send `continue: true` for the next
+     * (follow-up buttons), `table` / `chart`, `heard` (the person's spoken
+     * words in Urdu script), `continue` (send `continue: true` for the next
      * step), `done`, `error`.
      */
     public function send(Request $request): StreamedResponse|JsonResponse
@@ -56,6 +57,8 @@ class AiAssistantController extends Controller
             'text' => ['nullable', 'string', 'max:'.config('ai_assistant.max_message_chars')],
             'continue' => ['nullable', 'boolean'],
             'date_basis' => ['nullable', 'in:'.implode(',', AiAssistantSetting::DATE_BASES)],
+            // The person spoke: the reply is read aloud in this language.
+            'voice' => ['nullable', 'in:ur,en'],
         ]);
 
         $companyId = (int) session('company_id');

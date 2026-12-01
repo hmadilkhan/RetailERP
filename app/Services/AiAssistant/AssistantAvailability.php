@@ -96,6 +96,21 @@ class AssistantAvailability
         return $pages->reject(fn ($page) => in_array($page->page_url ?? null, ['ai-assistant-access'], true))->values();
     }
 
+    /** The voice (AI.6): both the speaking (ElevenLabs) and listening (OpenAI) keys are set. */
+    public function speech(): bool
+    {
+        return filled(config('ai_assistant.speech.elevenlabs.key')) && filled(config('ai_assistant.speech.openai.key'));
+    }
+
+    /**
+     * Changes whenever the voice does: the browser keeps a sentence's audio,
+     * and old audio must not keep playing in the voice it was first said in.
+     */
+    public function voiceKey(): string
+    {
+        return substr(md5(json_encode([config('ai_assistant.speech.elevenlabs.model'), config('ai_assistant.speech.elevenlabs.voices'), 'spoken-urdu-1'])), 0, 8);
+    }
+
     public function name(): string
     {
         return (string) config('ai_assistant.name', 'Sana');

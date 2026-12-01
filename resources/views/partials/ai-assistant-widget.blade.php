@@ -20,6 +20,11 @@
                 'greeting' => "Assalam o alaikum{$aiPerson}! Main {$aiName} hoon, aap ki sales assistant. Kisi bhi din ya mahine ki sales, muqabla, ya bikri badhane ke tareeqe — jo poochna ho poochein.",
                 'starters' => ['Is mahine ka overview do', 'Pichle mahine se muqabla karo', 'Bikri kaise badhayein?', 'Kaun se ghante aur din slow hain?'],
                 'maxChars' => (int) config('ai_assistant.max_message_chars', 2000),
+                'voice' => $aiAvailability->speech() ? [
+                    'speak' => route('ai-assistant.speech'),
+                    'listen' => route('ai-assistant.listen'),
+                    'key' => $aiAvailability->voiceKey(),
+                ] : null,
             ];
         }
     } catch (\Throwable $e) {
@@ -100,6 +105,22 @@
     .aia-send:disabled { background: #a5b4a8; cursor: not-allowed; }
     .aia-send svg { width: 18px; height: 18px; }
     .aia-note { padding: 0 12px 8px; font-size: 10.5px; color: var(--aia-mute); background: #fff; }
+    .aia-mic { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--aia-line); border-radius: 10px; background: #fff; color: var(--aia-green); cursor: pointer; }
+    .aia-mic svg { width: 18px; height: 18px; }
+    .aia-mic.is-listening { border-color: #dc2626; background: #dc2626; color: #fff; animation: aia-pulse 1.2s infinite; }
+    .aia-mic.is-speaking { border-color: var(--aia-green); background: var(--aia-green); color: #fff; }
+    @keyframes aia-pulse { 0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, .45); } 70% { box-shadow: 0 0 0 10px rgba(220, 38, 38, 0); } 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); } }
+    .aia-voicebar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--aia-line); background: var(--aia-green-soft); font-size: 12.5px; color: var(--aia-ink); }
+    .aia-voicebar[hidden] { display: none; }
+    .aia-voicebar .aia-vtext { flex: 1; min-width: 0; font-weight: 600; }
+    .aia-voicebar button { border: 1px solid #a5d6a7; border-radius: 8px; padding: 4px 9px; background: #fff; color: var(--aia-green); font-size: 12px; font-weight: 700; cursor: pointer; }
+    .aia-voicebar .aia-vstop { border-color: #fecaca; color: #b91c1c; }
+    .aia-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; }
+    .aia-bars i { width: 3px; height: 4px; border-radius: 2px; background: var(--aia-green); }
+    .aia-voicebar.is-listening .aia-bars i { background: #dc2626; }
+    .aia-voicebar.is-listening .aia-bars i, .aia-voicebar.is-speaking .aia-bars i { animation: aia-bar .9s infinite ease-in-out; }
+    .aia-bars i:nth-child(2) { animation-delay: .15s !important; } .aia-bars i:nth-child(3) { animation-delay: .3s !important; } .aia-bars i:nth-child(4) { animation-delay: .45s !important; }
+    @keyframes aia-bar { 0%, 100% { height: 4px; } 50% { height: 14px; } }
 </style>
 
 <div id="aia-root">
@@ -127,7 +148,20 @@
             </div>
         </div>
         <div class="aia-body" aria-live="polite"></div>
+        @if ($aiWidget['voice'])
+            <div class="aia-voicebar" hidden>
+                <span class="aia-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+                <span class="aia-vtext" aria-live="polite"></span>
+                <button type="button" data-aia="lang" title="Awaaz ki zaban / Voice language">اردو</button>
+                <button type="button" class="aia-vstop" data-aia="vstop">Band</button>
+            </div>
+        @endif
         <form class="aia-foot">
+            @if ($aiWidget['voice'])
+                <button type="button" class="aia-mic" data-aia="mic" title="Bol kar poochein" aria-label="Speak">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0"/><path d="M12 18v4"/></svg>
+                </button>
+            @endif
             <textarea rows="1" maxlength="{{ $aiWidget['maxChars'] }}" placeholder="Sawal likhein… (Enter = bhejein)" aria-label="Message"></textarea>
             <button type="submit" class="aia-send" aria-label="Send">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
@@ -364,8 +398,10 @@
     }
 
     // carryOn: the last step stopped for time, ask for the next one. retry: the same text again, already on screen.
-    function send(text, carryOn, retry) {
+    // spoken: the person spoke this (or it carries on a spoken turn): the reply is read aloud.
+    function send(text, carryOn, retry, spoken) {
         if (state.busy) { return; }
+        if (!spoken && voice) { voice.end(); }
         text = text === null || text === undefined ? null : String(text).trim();
         if (!carryOn && !text) { return; }
 
@@ -397,9 +433,14 @@
         function handle(event, data) {
             if (event === 'text') {
                 bot.text.textContent += data.delta || '';
+                if (spoken && voice) { voice.feed(data.delta || ''); }
                 if (status.parentNode && bot.text.textContent.trim()) { status.lastChild.textContent = 'Likh rahi hoon'; }
             } else if (event === 'reset') {
                 bot.text.textContent = '';
+                if (spoken && voice) { voice.hush(); }
+            } else if (event === 'heard') {
+                var mine = body.querySelectorAll('.aia-msg.is-user');
+                if (mine.length && data.text) { mine[mine.length - 1].textContent = data.text; }
             } else if (event === 'tool') {
                 status.lastChild.textContent = (TOOL_LABELS[data.name] || 'Data dekh rahi hoon') + '…';
                 bot.bubble.appendChild(status);
@@ -423,6 +464,7 @@
         }
 
         var payload = carryOn ? { continue: true, date_basis: state.basis } : { text: text, date_basis: state.basis };
+        if (spoken && voice) { payload.voice = voice.lang(); }
 
         fetch(cfg.urls.send, {
             method: 'POST',
@@ -466,13 +508,15 @@
             if (status.parentNode) { status.remove(); }
             if (!bot.text.textContent.trim() && !bot.bubble.querySelector('.aia-chart, .aia-table, .aia-error')) { bot.bubble.remove(); }
             setBusy(false);
-            if (carry) { send(null, true); return; }
+            if (carry) { send(null, true, false, spoken); return; }
             if (state.pendingChips) { chips(state.pendingChips); state.pendingChips = null; }
+            if (spoken && voice) { voice.answered(bot.bubble.querySelector('.aia-error') !== null); }
         });
     }
 
     function newChat() {
         if (state.busy) { return; }
+        if (voice) { voice.end(); }
         fetch(cfg.urls.destroy, { method: 'DELETE', credentials: 'same-origin', headers: { Accept: 'application/json', 'X-CSRF-TOKEN': cfg.csrf, 'X-Requested-With': 'XMLHttpRequest' } })
             .finally(greet);
     }
@@ -486,10 +530,285 @@
     }
 
     function close() {
+        if (voice) { voice.end(); }
         panel.classList.remove('is-open');
         launch.style.display = '';
         store.set('aia-open', '0');
     }
+
+    // ---- voice (AI.6; ported from the ssis demo guide's voice.ts) ----
+    // Mic: record, stop on a pause, send the WAV for text. Reply: read aloud sentence by sentence
+    // as it streams. A spoken turn keeps the conversation going: after the answer the mic listens
+    // again, until the person is quiet or presses Band.
+    var voice = cfg.voice ? (function () {
+        var micBtn = root.querySelector('[data-aia="mic"]');
+        var bar = root.querySelector('.aia-voicebar');
+        var barText = bar.querySelector('.aia-vtext');
+        var langBtn = bar.querySelector('[data-aia="lang"]');
+        var RATE = 16000;
+        var FILLERS = { ur: ['اچھا، دیکھتی ہوں۔', 'جی، ایک لمحہ۔', 'ٹھیک ہے، دیکھتی ہوں۔'], en: ['Okay, let me look.', 'One moment.', 'Sure, let me check.'] };
+        var LABELS = {
+            ur: { listen: 'Sun rahi hoon… bolein', think: 'Samajh rahi hoon…', speak: 'Bol rahi hoon', heardNothing: 'Kuch suna nahi — mic dabake dobara bolein', denied: 'Mic ki ijazat dein (address bar ke mic icon se)', noMic: 'Mic nahi mila', failed: 'Sun nahi saki — dobara bolein' },
+            en: { listen: 'Listening… speak now', think: 'Thinking…', speak: 'Speaking', heardNothing: 'Did not hear anything — tap the mic to try again', denied: 'Allow the microphone (mic icon in the address bar)', noMic: 'No microphone found', failed: 'Could not hear that — try again' }
+        };
+        var lang = store.get('aia-voice-lang') === 'en' ? 'en' : 'ur';
+        var active = false, phase = 'idle', cancelListen = null, context = null;
+        var queue = [], current = null, pending = '', firstOfReply = true, generation = 0, onIdle = null, lastFiller = '';
+        var fillerAudio = {};
+
+        function label(key) { return LABELS[lang][key]; }
+
+        function setPhase(next, text) {
+            phase = next;
+            bar.hidden = next === 'idle' && !text;
+            bar.className = 'aia-voicebar' + (next === 'listening' ? ' is-listening' : next === 'speaking' ? ' is-speaking' : '');
+            barText.textContent = text || (next === 'listening' ? label('listen') : next === 'thinking' ? label('think') : next === 'speaking' ? label('speak') : '');
+            micBtn.classList.toggle('is-listening', next === 'listening');
+            micBtn.classList.toggle('is-speaking', next === 'speaking');
+            langBtn.textContent = lang === 'ur' ? 'اردو' : 'English';
+        }
+
+        // ---- listening ----
+        function merge(chunks) {
+            var total = chunks.reduce(function (n, c) { return n + c.length; }, 0), out = new Float32Array(total), offset = 0;
+            chunks.forEach(function (c) { out.set(c, offset); offset += c.length; });
+            return out;
+        }
+        function downsample(input, from, to) {
+            if (from === to) { return input; }
+            var ratio = from / to, out = new Float32Array(Math.floor(input.length / ratio));
+            for (var i = 0; i < out.length; i++) {
+                var start = Math.floor(i * ratio), end = Math.min(input.length, Math.floor((i + 1) * ratio)), sum = 0;
+                for (var j = start; j < end; j++) { sum += input[j]; }
+                out[i] = sum / Math.max(1, end - start);
+            }
+            return out;
+        }
+        function wav(samples, rate) {
+            var buffer = new ArrayBuffer(44 + samples.length * 2), view = new DataView(buffer);
+            var text = function (offset, value) { for (var i = 0; i < value.length; i++) { view.setUint8(offset + i, value.charCodeAt(i)); } };
+            text(0, 'RIFF'); view.setUint32(4, 36 + samples.length * 2, true); text(8, 'WAVE'); text(12, 'fmt ');
+            view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true); view.setUint32(24, rate, true);
+            view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true); text(36, 'data');
+            view.setUint32(40, samples.length * 2, true);
+            for (var i = 0; i < samples.length; i++) {
+                var x = Math.max(-1, Math.min(1, samples[i]));
+                view.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7fff, true);
+            }
+            return new Blob([buffer], { type: 'audio/wav' });
+        }
+
+        // Records until a pause after speech; resolves with the text, null (nothing said) or an error code.
+        function record() {
+            var cancelled = false, finish = null, upload = window.AbortController ? new AbortController() : null;
+            var promise = new Promise(function (resolve) {
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { resolve({ error: 'noMic' }); return; }
+                navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (stream) {
+                    if (cancelled) { stream.getTracks().forEach(function (t) { t.stop(); }); resolve({ cancelled: true }); return; }
+                    context = context || new (window.AudioContext || window.webkitAudioContext)();
+                    context.resume();
+                    var source = context.createMediaStreamSource(stream);
+                    // ScriptProcessor is old but works in every browser, with no worklet file to serve.
+                    var processor = context.createScriptProcessor(4096, 1, 1);
+                    var chunks = [], rate = context.sampleRate, samples = 0, floor = 0, floorFrames = 0, speechAt = -1, lastVoice = 0, voiced = 0;
+                    var stop = function (heard) {
+                        processor.onaudioprocess = null;
+                        source.disconnect(); processor.disconnect();
+                        stream.getTracks().forEach(function (t) { t.stop(); });
+                        if (cancelled) { resolve({ cancelled: true }); return; }
+                        if (!heard) { resolve({ text: null }); return; }
+                        setPhase('thinking');
+                        // From a little before the speech began, at 16 kHz.
+                        var audio = merge(chunks).subarray(Math.max(0, Math.floor((speechAt - 0.3) * rate)));
+                        fetch(cfg.voice.listen + '?lang=' + lang, {
+                            method: 'POST', credentials: 'same-origin', signal: upload ? upload.signal : undefined,
+                            headers: { 'Content-Type': 'audio/wav', Accept: 'application/json', 'X-CSRF-TOKEN': cfg.csrf, 'X-Requested-With': 'XMLHttpRequest' },
+                            body: wav(downsample(audio, rate, RATE), RATE)
+                        }).then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+                          .then(function (json) { resolve({ text: json && json.data ? json.data.text : null }); })
+                          .catch(function () { resolve(cancelled ? { cancelled: true } : { error: 'failed' }); });
+                    };
+                    finish = function () { stop(false); };
+                    processor.onaudioprocess = function (event) {
+                        var input = event.inputBuffer.getChannelData(0), sum = 0;
+                        chunks.push(new Float32Array(input));
+                        samples += input.length;
+                        for (var i = 0; i < input.length; i++) { sum += input[i] * input[i]; }
+                        var level = Math.sqrt(sum / input.length), seconds = samples / rate;
+                        // The first third of a second sets the room's noise level.
+                        if (seconds < 0.35) { floor = (floor * floorFrames + level) / ++floorFrames; return; }
+                        if (level > Math.max(0.015, floor * 2.5)) {
+                            if (speechAt < 0) { speechAt = seconds; }
+                            lastVoice = seconds;
+                            voiced += input.length / rate;
+                        }
+                        // A pause of 1.1 s after speaking ends it (ssis: shorter pauses cut Urdu speakers off mid-sentence).
+                        if (speechAt >= 0 && seconds - lastVoice > 1.1) {
+                            if (voiced >= 0.25) { stop(true); return; }
+                            speechAt = -1; voiced = 0; // a click or a cough
+                        }
+                        if ((speechAt < 0 && seconds > 7) || seconds > 25) { stop(speechAt >= 0); }
+                    };
+                    source.connect(processor);
+                    processor.connect(context.destination);
+                }).catch(function (e) {
+                    resolve({ error: e && e.name === 'NotAllowedError' ? 'denied' : 'noMic' });
+                });
+            });
+            return { promise: promise, cancel: function () { cancelled = true; if (upload) { upload.abort(); } if (finish) { finish(); } } };
+        }
+
+        function listen() {
+            if (state.busy) { return; }
+            hush();
+            setPhase('listening');
+            var rec = record();
+            cancelListen = rec.cancel;
+            rec.promise.then(function (result) {
+                cancelListen = null;
+                if (result.cancelled) { return; }
+                if (result.error) { active = false; setPhase('idle', label(result.error)); return; }
+                if (!result.text) { active = false; setPhase('idle', label('heardNothing')); return; }
+                playFiller();
+                send(result.text, false, false, true);
+            });
+        }
+
+        // ---- speaking ----
+        function forSpeech(text) {
+            return text.replace(/(\d)\.00(?!\d)/g, '$1').replace(/[▲▼▶►→←•*_#`|]/g, ' ').replace(/[()[\]{}"“”]/g, ' ').replace(/\s+/g, ' ').trim();
+        }
+        // Where the next piece ends (just past its mark), at or after `from`; -1 while still being written. Never inside a number.
+        function breakIn(text, marks, from) {
+            for (var i = from || 0; i < text.length; i++) {
+                var ch = text[i];
+                if (!marks.test(ch)) { continue; }
+                if ((ch === '.' || ch === ',') && /\d/.test(text[i - 1] || '')) {
+                    if (i + 1 === text.length) { return -1; }
+                    if (/\d/.test(text[i + 1])) { continue; }
+                }
+                return i + 1;
+            }
+            return -1;
+        }
+        function audioFor(text) {
+            var a = new Audio();
+            a.preload = 'auto';
+            a.src = cfg.voice.speak + '?' + new URLSearchParams({ text: text, lang: lang, v: cfg.voice.key }).toString();
+            return a;
+        }
+        function release(a) {
+            if (!a) { return; }
+            a.onplaying = a.onended = a.onerror = null;
+            a.pause();
+            a.removeAttribute('src');
+            try { a.load(); } catch (e) { /* ignore */ }
+        }
+        function next() {
+            release(current);
+            current = queue.shift() || null;
+            if (!current) {
+                var idle = onIdle; onIdle = null;
+                if (phase === 'speaking') { setPhase('idle'); }
+                if (idle) { idle(); }
+                return;
+            }
+            setPhase('speaking');
+            var mine = generation, a = current, done = function () { if (mine === generation) { next(); } };
+            a.onplaying = function () { a.onplaying = null; stopFiller(); };
+            a.onended = done;
+            a.onerror = done; // a sentence that could not be voiced is skipped, not waited on
+            var played = a.play();
+            if (played && played.catch) { played.catch(done); }
+        }
+        function enqueue(written) {
+            var spoken = forSpeech(written);
+            while (spoken.length > 550) { // the server reads at most 600 characters at a time
+                var cut = spoken.lastIndexOf(' ', 550);
+                queue.push(audioFor(spoken.slice(0, cut > 0 ? cut : 550)));
+                spoken = spoken.slice(cut > 0 ? cut + 1 : 550);
+            }
+            if (spoken === '') { return; }
+            firstOfReply = false;
+            // Every sentence starts loading the moment it is complete, so the next is ready in time.
+            queue.push(audioFor(spoken));
+            if (!current) { next(); }
+        }
+        function feed(delta) {
+            if (!active) { return; }
+            pending += delta;
+            // The very first words are cut at a comma, so the voice starts sooner.
+            if (firstOfReply && breakIn(pending, /[.!?؟۔\n]/) < 0 && pending.length > 30) {
+                var cut = breakIn(pending, /[,،]/, 12);
+                if (cut > 0) { enqueue(pending.slice(0, cut)); pending = pending.slice(cut); }
+            }
+            var end = breakIn(pending, /[.!?؟۔\n]/);
+            while (end > 0) { enqueue(pending.slice(0, end)); pending = pending.slice(end); end = breakIn(pending, /[.!?؟۔\n]/); }
+        }
+        function hush() {
+            generation++;
+            queue.forEach(release); release(current);
+            queue = []; current = null; pending = ''; onIdle = null; firstOfReply = true;
+            stopFiller();
+        }
+
+        // ---- fillers: a word so the person knows they were heard ----
+        function prepareFillers() {
+            FILLERS[lang].forEach(function (line) { if (!fillerAudio[lang + line]) { fillerAudio[lang + line] = audioFor(line); } });
+        }
+        function playFiller() {
+            var lines = FILLERS[lang].filter(function (l) { return l !== lastFiller; });
+            var line = lines[Math.floor(Math.random() * lines.length)], a = fillerAudio[lang + line];
+            lastFiller = line;
+            if (!a || current) { return; }
+            stopFiller();
+            a.currentTime = 0;
+            var played = a.play();
+            if (played && played.catch) { played.catch(function () {}); }
+            voiceFiller = a;
+        }
+        var voiceFiller = null;
+        function stopFiller() { if (voiceFiller) { voiceFiller.pause(); voiceFiller = null; } }
+
+        function end() {
+            active = false;
+            if (cancelListen) { cancelListen(); cancelListen = null; }
+            hush();
+            setPhase('idle');
+        }
+
+        micBtn.addEventListener('click', function () {
+            if (phase === 'listening') { end(); return; }
+            if (state.busy) { return; }
+            active = true;
+            prepareFillers();
+            listen();
+        });
+        bar.querySelector('[data-aia="vstop"]').addEventListener('click', end);
+        langBtn.addEventListener('click', function () {
+            lang = lang === 'ur' ? 'en' : 'ur';
+            store.set('aia-voice-lang', lang);
+            langBtn.textContent = lang === 'ur' ? 'اردو' : 'English';
+            if (phase !== 'idle') { setPhase(phase); }
+            if (active) { prepareFillers(); }
+        });
+
+        return {
+            lang: function () { return lang; },
+            feed: feed,
+            hush: hush,
+            end: end,
+            // The reply is complete: say the rest, then listen again (the conversation goes on) unless it failed.
+            answered: function (failed) {
+                if (!active) { return; }
+                if (failed) { hush(); active = false; setPhase('idle'); return; }
+                if (pending.trim() !== '') { enqueue(pending); }
+                pending = ''; firstOfReply = true;
+                var again = function () { if (active) { listen(); } };
+                if (current || queue.length) { onIdle = again; } else { again(); }
+            }
+        };
+    })() : null;
 
     launch.addEventListener('click', open);
     root.querySelector('[data-aia="close"]').addEventListener('click', close);

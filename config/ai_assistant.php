@@ -48,4 +48,35 @@ return [
 
     // Longest a single sales query may run (MySQL MAX_EXECUTION_TIME, ms).
     'query_timeout_ms' => 15000,
+
+    /*
+     * Voice (AI.6), ported from the ssis demo guide: ElevenLabs speaks, OpenAI
+     * listens. The voice appears only when both keys are set. Keys are the
+     * ssis project's (user, 2026-12-01); the OpenAI one is separate from
+     * OPENAI_API_KEY, which product image generation uses.
+     */
+    'speech' => [
+        'elevenlabs' => [
+            'key' => env('ELEVENLABS_API_KEY'),
+            // eleven_v4_turbo knows Urdu (multilingual_v2 misread Urdu words in ssis).
+            'model' => env('AI_ASSISTANT_ELEVENLABS_MODEL', 'eleven_v4_turbo'),
+            // Reva, Warm Urdu Narration (ssis, chosen by ear 2026-11-25); the same voice in English.
+            'voices' => [
+                'ur' => env('AI_ASSISTANT_VOICE_UR', 'UT6USLtoAlXHj5k4sOLY'),
+                'en' => env('AI_ASSISTANT_VOICE_EN', 'UT6USLtoAlXHj5k4sOLY'),
+            ],
+        ],
+        'openai' => [
+            'key' => env('AI_ASSISTANT_OPENAI_KEY'),
+            'transcription_model' => env('AI_ASSISTANT_STT_MODEL', 'gpt-transcribe'),
+        ],
+        // Rewrites Urdu that speech-to-text wrote in Hindi script (UrduScript).
+        'script_model' => env('AI_ASSISTANT_SCRIPT_MODEL', 'claude-haiku-5-5'),
+        // Characters a company may have spoken in a day (ElevenLabs bills by character).
+        'daily_chars' => (int) env('AI_ASSISTANT_SPEECH_DAILY_CHARS', 60000),
+        // Longest piece read aloud in one request (one sentence or clause).
+        'max_chars' => 600,
+        // Longest recording accepted (16 kHz mono WAV is 32 KB a second; 25 s ≈ 800 KB).
+        'max_audio_bytes' => 2 * 1024 * 1024,
+    ],
 ];

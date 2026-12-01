@@ -4,6 +4,7 @@ namespace App\Services\AiAssistant;
 
 use App\Models\AiAssistant\AiConversation;
 use App\Models\AiAssistant\AiAssistantSetting;
+use App\Services\AiAssistant\Speech\UrduScript;
 use App\Services\AiAssistant\Tools\ToolRefused;
 use App\Services\AiAssistant\Tools\ToolRegistry;
 use Carbon\CarbonImmutable;
@@ -42,7 +43,7 @@ class RunAssistantTurn
     ) {}
 
     /**
-     * @param  array{text?: ?string, continue?: bool, date_basis?: ?string}  $input
+     * @param  array{text?: ?string, continue?: bool, date_basis?: ?string, voice?: ?string}  $input
      * @param  Closure(string, array<string, mixed>): void  $emit  sends an event to the browser as it happens
      */
     public function handle(AiConversation $conversation, AssistantUser $user, array $input, Closure $emit, ?float $startedAt = null): void
@@ -54,6 +55,8 @@ class RunAssistantTurn
         $maxRounds = (int) config('ai_assistant.max_tool_rounds');
         $rounds = $text === null ? $conversation->toolRounds() + 1 : 0;
         $content = $this->incoming($conversation, $user, $text, $input, $rounds > $maxRounds);
+        // Where the person's message lands in the stored conversation (for the Urdu script rewrite).
+        $theirs = count($conversation->messages ?? []);
         $system = $this->prompt->system($user);
         $definitions = $this->tools->definitions($user);
         $first = true;
@@ -153,7 +156,44 @@ class RunAssistantTurn
             }
         }
 
+        if ($text !== null && ($input['voice'] ?? null) === 'ur') {
+            $this->rewriteScript($conversation, $theirs, $text, $emit);
+        }
+
         $emit('done', []);
+    }
+
+    /**
+     * Speech-to-text often writes spoken Urdu in Hindi script. The model has
+     * already answered it as it came; now the chat and the stored
+     * conversation get it in Urdu script. Done last, so it never holds up
+     * the answer (ssis measured 0.75–1.5 s for the rewrite).
+     *
+     * @param  Closure(string, array<string, mixed>): void  $emit
+     */
+    private function rewriteScript(AiConversation $conversation, int $index, string $text, Closure $emit): void
+    {
+        if (! UrduScript::needsConverting($text)) {
+            return;
+        }
+
+        $rewritten = app(UrduScript::class)->convert($text);
+        $messages = $conversation->messages;
+
+        if ($rewritten === $text || ! isset($messages[$index]['content'])) {
+            return;
+        }
+
+        foreach ($messages[$index]['content'] as $i => $block) {
+            if (($block['type'] ?? '') === 'text' && ($block['text'] ?? null) === $text) {
+                $messages[$index]['content'][$i]['text'] = $rewritten;
+            }
+        }
+
+        $conversation->messages = $messages;
+        $conversation->save();
+
+        $emit('heard', ['text' => $rewritten]);
     }
 
     /**
@@ -282,7 +322,13 @@ class RunAssistantTurn
                 : $this->availability->dateBasis($user->companyId);
             $now = CarbonImmutable::now('Asia/Karachi');
 
-            $content[] = ['type' => 'text', 'text' => TranscriptView::MARKER."{$now->format('D j M Y, H:i')} Pakistan time. Date basis selected in the chat: {$basis}.]"];
+            $voice = match ($input['voice'] ?? null) {
+                'ur' => ' They are talking by voice: what they say reaches you as speech-to-text (Urdu may arrive in Hindi script; read it as Urdu), and your message is read aloud by an Urdu voice that reads Urdu script: write the message in Urdu script, short (see Voice).',
+                'en' => ' They are talking by voice: what they say reaches you as speech-to-text, and your message is read aloud by an English voice: keep it short (see Voice).',
+                default => '',
+            };
+
+            $content[] = ['type' => 'text', 'text' => TranscriptView::MARKER."{$now->format('D j M Y, H:i')} Pakistan time. Date basis selected in the chat: {$basis}.{$voice}]"];
             $content[] = ['type' => 'text', 'text' => $text];
         }
 

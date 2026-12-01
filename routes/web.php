@@ -1011,6 +1011,8 @@ Route::middleware(['statusCheck'])->group(function () {
     Route::post('/ai-assistant/messages', [\App\Http\Controllers\AiAssistantController::class, 'send'])->name('ai-assistant.send')->middleware('auth');
     Route::delete('/ai-assistant/conversation', [\App\Http\Controllers\AiAssistantController::class, 'destroy'])->name('ai-assistant.destroy')->middleware('auth');
     Route::get('/ai-assistant-access', \App\Livewire\AiAssistant\AiAssistantAccess::class)->name('ai-assistant-access')->middleware('auth');
+    Route::get('/ai-assistant/speech', [\App\Http\Controllers\AiAssistantSpeechController::class, 'speak'])->name('ai-assistant.speech')->middleware('auth');
+    Route::post('/ai-assistant/listen', [\App\Http\Controllers\AiAssistantSpeechController::class, 'listen'])->name('ai-assistant.listen')->middleware('auth');
     //Accounting (Phase 1.1 / 1.2) — company pages; access AccountingSetting::isEnabled se
     Route::get('/chart-of-accounts', \App\Livewire\Accounting\ChartOfAccounts::class)->name('chart-of-accounts')->middleware('auth');
     Route::get('/fiscal-years', \App\Livewire\Accounting\FiscalYears::class)->name('fiscal-years')->middleware('auth');
