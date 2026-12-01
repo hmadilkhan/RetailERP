@@ -26,8 +26,10 @@ class GrowthInsightService extends SalesInsightService
      */
     public function pairs(array $branches, string $from, string $to, string $basis, ?int $productId = null): array
     {
-        return $this->cached(__FUNCTION__, func_get_args(), function () use ($branches, $from, $to, $basis, $productId) {
-            [$scope, $bindings] = $this->scope($branches, $from, $to, $basis, self::SALE);
+        $sale = $this->sale($branches);
+
+        return $this->cached(__FUNCTION__, [...func_get_args(), $sale], function () use ($branches, $from, $to, $basis, $productId, $sale) {
+            [$scope, $bindings] = $this->scope($branches, $from, $to, $basis, $sale);
 
             // receipt => distinct items, for receipts small enough to be a basket
             $baskets = "SELECT d.receipt_id, d.item_code FROM ({$scope}) k
@@ -71,8 +73,10 @@ class GrowthInsightService extends SalesInsightService
      */
     public function customers(array $branches, string $from, string $to, string $basis, int $companyId): array
     {
-        return $this->cached(__FUNCTION__, func_get_args(), function () use ($branches, $from, $to, $basis, $companyId) {
-            [$scope, $bindings] = $this->scope($branches, $from, $to, $basis, self::SALE);
+        $sale = $this->sale($branches);
+
+        return $this->cached(__FUNCTION__, [...func_get_args(), $sale], function () use ($branches, $from, $to, $basis, $companyId, $sale) {
+            [$scope, $bindings] = $this->scope($branches, $from, $to, $basis, $sale);
             $in = self::ids($branches);
 
             $rows = $this->select("
@@ -100,7 +104,7 @@ class GrowthInsightService extends SalesInsightService
             foreach (array_chunk(array_keys($known), 1000) as $chunk) {
                 $ids = implode(',', $chunk);
                 foreach ($this->select("SELECT DISTINCT customer_id FROM sales_receipts
-                    WHERE customer_id IN ({$ids}) AND branch IN ({$in}) AND date < ? AND date LIKE '____-__-__' AND ".str_replace('r.', '', self::SALE), [$from]) as $row) {
+                    WHERE customer_id IN ({$ids}) AND branch IN ({$in}) AND date < ? AND date LIKE '____-__-__' AND ".str_replace('r.', '', $sale), [$from]) as $row) {
                     $before[(int) $row->customer_id] = true;
                 }
             }
@@ -122,8 +126,10 @@ class GrowthInsightService extends SalesInsightService
      */
     public function lapsed(array $branches, string $windowFrom, string $quietFrom, string $to, int $companyId): array
     {
-        return $this->cached(__FUNCTION__, func_get_args(), function () use ($branches, $windowFrom, $quietFrom, $to, $companyId) {
-            [$scope, $bindings] = $this->scope($branches, $windowFrom, $to, 'receipt', self::SALE);
+        $sale = $this->sale($branches);
+
+        return $this->cached(__FUNCTION__, [...func_get_args(), $sale], function () use ($branches, $windowFrom, $quietFrom, $to, $companyId, $sale) {
+            [$scope, $bindings] = $this->scope($branches, $windowFrom, $to, 'receipt', $sale);
 
             $rows = collect($this->select("
                 SELECT r.customer_id AS id, COUNT(*) AS receipts, SUM(r.total_amount + 0) AS net, MAX(k.bdate) AS last
@@ -186,8 +192,10 @@ class GrowthInsightService extends SalesInsightService
      */
     public function soldByBranch(array $branches, string $from, string $to): array
     {
-        return $this->cached(__FUNCTION__, func_get_args(), function () use ($branches, $from, $to) {
-            [$scope, $bindings] = $this->scope($branches, $from, $to, 'receipt', '('.self::SALE.' OR '.self::WEB_RETURN.')');
+        $sale = $this->sale($branches);
+
+        return $this->cached(__FUNCTION__, [...func_get_args(), $sale], function () use ($branches, $from, $to, $sale) {
+            [$scope, $bindings] = $this->scope($branches, $from, $to, 'receipt', '('.$sale.' OR '.self::WEB_RETURN.')');
             $out = [];
 
             foreach ($this->select("

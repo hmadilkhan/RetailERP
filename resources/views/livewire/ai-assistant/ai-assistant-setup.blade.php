@@ -56,6 +56,22 @@
             </label>
 
             <label class="block md:col-span-4">
+                <span class="{{ $labelClass }}">Count as sales</span>
+                <select wire:model="saleRule" class="{{ $inputClass }}">
+                    <option value="auto">Auto (from the company's orders)</option>
+                    <option value="delivered">Delivered orders only (laundry, delivery on credit)</option>
+                    <option value="booked">All orders except void / cancelled (orders are never marked Delivered)</option>
+                </select>
+                @if ($detected)
+                    <span class="mt-1 block text-xs text-erp-mute">
+                        Last 60 days: {{ number_format($detected['open']) }} orders not marked Delivered, {{ number_format($detected['paid']) }} of them fully paid
+                        → auto counts <b>{{ $detected['rule'] === 'booked' ? 'all orders' : 'delivered orders only' }}</b>.
+                    </span>
+                @endif
+                @error('saleRule') <span class="mt-1 block text-xs font-semibold text-rose-600">{{ $message }}</span> @enderror
+            </label>
+
+            <label class="block md:col-span-4">
                 <span class="{{ $labelClass }}">About the business</span>
                 <textarea wire:model="businessNote" rows="2" maxlength="500"
                           placeholder="e.g. Laundry and dry cleaning: products are cleaning services, orders are delivered a few days after booking."
