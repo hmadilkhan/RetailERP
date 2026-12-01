@@ -14,7 +14,7 @@ class TranscriptView
     /** Starts the note sent with each message (time, date basis); the person's text is the block after it. */
     public const MARKER = '[Sent ';
 
-    /** @return array<int, array{role: string, text: string, charts?: array<int, array<string, mixed>>}> */
+    /** @return array<int, array{role: string, text: string, tables?: array<int, array<string, mixed>>, charts?: array<int, array<string, mixed>>}> */
     public static function of(AiConversation $conversation): array
     {
         $entries = [];
@@ -55,8 +55,14 @@ class TranscriptView
     {
         $text = '';
         $charts = [];
+        $tables = [];
 
         foreach ($content as $block) {
+            if (($block['type'] ?? null) === 'tool_use' && ($block['name'] ?? '') === AssistantTools::SHOW_TABLE
+                && ($table = AssistantTools::table((array) ($block['input'] ?? [])))) {
+                $tables[] = $table;
+            }
+
             if (($block['type'] ?? null) === 'tool_use' && ($block['name'] ?? '') === AssistantTools::SHOW_CHART
                 && ($chart = AssistantTools::chart((array) ($block['input'] ?? [])))) {
                 $charts[] = $chart;
@@ -73,10 +79,10 @@ class TranscriptView
             }
         }
 
-        if (trim($text) === '' && $charts === []) {
+        if (trim($text) === '' && $charts === [] && $tables === []) {
             return null;
         }
 
-        return ['role' => 'assistant', 'text' => trim($text)] + ($charts ? ['charts' => $charts] : []);
+        return ['role' => 'assistant', 'text' => trim($text)] + ($tables ? ['tables' => $tables] : []) + ($charts ? ['charts' => $charts] : []);
     }
 }

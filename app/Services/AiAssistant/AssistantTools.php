@@ -18,6 +18,12 @@ class AssistantTools
 
     public const SHOW_CHART = 'show_chart';
 
+    public const SHOW_TABLE = 'show_table';
+
+    private const TABLE_ROWS = 15;
+
+    private const TABLE_COLUMNS = 5;
+
     private const CHART_POINTS = 40;
 
     private const CHART_SERIES = 3;
@@ -30,9 +36,65 @@ class AssistantTools
         // Every call's input streams as it is written, so an offer's message
         // shows word by word. The input is then not validated by the API;
         // each tool checks its own.
-        $tools = [...$this->registry->definitionsFor($user), self::showChart(), self::offerReplies()];
+        $tools = [...$this->registry->definitionsFor($user), self::showTable(), self::showChart(), self::offerReplies()];
 
         return array_map(fn (array $tool) => [...$tool, 'eager_input_streaming' => true], $tools);
+    }
+
+    /** @return array<string, mixed> */
+    private static function showTable(): array
+    {
+        return [
+            'name' => self::SHOW_TABLE,
+            'description' => 'Show a small table in the chat, under your message. Use it for every comparison (this month vs last month, branch vs branch, product vs product) '
+                .'and for any list of 3 or more items with figures, instead of writing the figures in sentences. '
+                .'Write each cell as the person should read it ("Rs 78.6 lakh", "4,846", "28.2%"); copy the figures from tool results, never make them up. '
+                .'Put the change in its own column starting with ▲ for up or ▼ for down ("▼ 25.1%"). At most '.self::TABLE_ROWS.' rows and '.self::TABLE_COLUMNS.' columns. '
+                .'Call it together with offer_replies.',
+            'input_schema' => [
+                'type' => 'object',
+                'properties' => [
+                    'title' => ['type' => 'string', 'description' => 'Short title, in the chat\'s language.'],
+                    'columns' => ['type' => 'array', 'items' => ['type' => 'string'], 'maxItems' => self::TABLE_COLUMNS, 'description' => 'Column headings, short ("", "November", "October", "Farq").'],
+                    'rows' => ['type' => 'array', 'maxItems' => self::TABLE_ROWS, 'items' => ['type' => 'array', 'items' => ['type' => 'string']], 'description' => 'One array of cells per row, same length as columns; the first cell names the row.'],
+                    'note' => ['type' => 'string', 'description' => 'Optional one-line footnote under the table.'],
+                ],
+                'required' => ['columns', 'rows'],
+                'additionalProperties' => false,
+            ],
+        ];
+    }
+
+    /**
+     * The table as the browser draws it, or null when the input cannot make one.
+     *
+     * @param  array<string, mixed>  $input
+     * @return array{title: string, columns: array<int, string>, rows: array<int, array<int, string>>, note: string}|null
+     */
+    public static function table(array $input): ?array
+    {
+        $cell = fn ($v) => mb_substr(is_scalar($v) ? trim((string) $v) : '', 0, 60);
+        $columns = collect(is_array($input['columns'] ?? null) ? $input['columns'] : [])->take(self::TABLE_COLUMNS)->map($cell)->values()->all();
+
+        if (count($columns) < 2) {
+            return null;
+        }
+
+        $rows = collect(is_array($input['rows'] ?? null) ? $input['rows'] : [])->take(self::TABLE_ROWS)
+            ->filter(fn ($row) => is_array($row) && $row !== [])
+            ->map(fn ($row) => array_pad(array_map($cell, array_slice(array_values($row), 0, count($columns))), count($columns), ''))
+            ->values()->all();
+
+        if ($rows === []) {
+            return null;
+        }
+
+        return [
+            'title' => $cell($input['title'] ?? ''),
+            'columns' => $columns,
+            'rows' => $rows,
+            'note' => mb_substr(is_scalar($input['note'] ?? null) ? trim((string) $input['note']) : '', 0, 200),
+        ];
     }
 
     /** @return array<string, mixed> */

@@ -59,16 +59,46 @@ abstract class SalesTool extends Tool
         return $info;
     }
 
-    /** The comparison period: the same number of days just before, or the same dates a year earlier. */
+    /**
+     * The comparison period: the same dates a year earlier, or the period just before — for a
+     * period that starts on the 1st within one month, the previous calendar month (the whole of
+     * it for a whole month, the same days of it for month-to-date), otherwise the same number of
+     * days just before.
+     */
     protected static function comparePeriod(CarbonImmutable $from, CarbonImmutable $to, string $mode): ?array
     {
+        if ($mode === 'last_year') {
+            return [$from->subYear(), $to->subYear()];
+        }
+
+        if ($mode !== 'previous') {
+            return null;
+        }
+
+        if ($from->day === 1 && $from->isSameMonth($to)) {
+            $start = $from->subMonthNoOverflow()->startOfMonth();
+            $end = $to->isSameDay($to->endOfMonth()) ? $start->endOfMonth() : $start->addDays($to->day - 1)->min($start->endOfMonth());
+
+            return [$start, $end];
+        }
+
         $days = (int) $from->diffInDays($to) + 1;
 
-        return match ($mode) {
-            'previous' => [$from->subDays($days), $from->subDay()],
-            'last_year' => [$from->subYear(), $to->subYear()],
-            default => null,
-        };
+        return [$from->subDays($days), $from->subDay()];
+    }
+
+    /** How the comparison period is described to the model. */
+    protected static function compareLabel(CarbonImmutable $from, CarbonImmutable $to, string $mode): string
+    {
+        if ($mode === 'last_year') {
+            return 'same dates last year';
+        }
+
+        if ($from->day === 1 && $from->isSameMonth($to)) {
+            return $to->isSameDay($to->endOfMonth()) ? 'the whole previous month' : 'the same days of the previous month';
+        }
+
+        return 'previous '.((int) $from->diffInDays($to) + 1).' days';
     }
 
     protected static function pct(float $part, float $whole): ?float

@@ -12,7 +12,7 @@ class SalesSummaryTool extends SalesTool
     protected function description(): string
     {
         return 'Sales totals for a period: receipts, gross sales, discount, tax, charges, net sales (the amount billed), average bill, returns, voids and orders booked but not yet delivered, '
-            .'with a comparison period (the same number of days just before by default, or the same dates last year) and a split by branch. '
+            .'with a comparison period (by default the previous month for a month, otherwise the same number of days just before; or the same dates last year) and a split by branch. '
             .'Start with this for any overview question.';
     }
 
@@ -20,7 +20,7 @@ class SalesSummaryTool extends SalesTool
     {
         return [
             ...self::periodProperties(),
-            'compare' => ['type' => 'string', 'enum' => ['previous', 'last_year', 'none'], 'description' => 'previous (default) = the same number of days just before; last_year = the same dates a year earlier.'],
+            'compare' => ['type' => 'string', 'enum' => ['previous', 'last_year', 'none'], 'description' => 'previous (default) = the previous calendar month when the period starts on the 1st of a month (the whole month, or the same days of it), otherwise the same number of days just before; last_year = the same dates a year earlier.'],
         ];
     }
 
@@ -43,7 +43,7 @@ class SalesSummaryTool extends SalesTool
             [$cFrom, $cTo] = $compare;
             $before = $this->period($branches, $cFrom->toDateString(), $cTo->toDateString(), $basis, false);
             $result['compare'] = [
-                'label' => $mode === 'last_year' ? 'same dates last year' : 'previous '.($from->diffInDays($to) + 1).' days',
+                'label' => self::compareLabel($from, $to, $mode),
                 'from' => $cFrom->toDateString(),
                 'to' => $cTo->toDateString(),
                 'receipts' => $before['sales']['receipts'],

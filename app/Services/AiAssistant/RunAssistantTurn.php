@@ -85,7 +85,7 @@ class RunAssistantTurn
                 },
                 // A status line in the chat while a data tool's call is complete and about to run.
                 function (array $tool) use ($emit, $overLimit) {
-                    if (! $overLimit && ! in_array($tool['name'], [AssistantTools::OFFER_REPLIES, AssistantTools::SHOW_CHART], true)) {
+                    if (! $overLimit && ! in_array($tool['name'], [AssistantTools::OFFER_REPLIES, AssistantTools::SHOW_CHART, AssistantTools::SHOW_TABLE], true)) {
                         $emit('tool', ['name' => $tool['name']]);
                     }
                 },
@@ -168,6 +168,21 @@ class RunAssistantTurn
     {
         foreach ($calls as $call) {
             if ($call['name'] === AssistantTools::OFFER_REPLIES) {
+                continue;
+            }
+
+            // A table is drawn in the browser at once; the model only hears that it was shown.
+            if ($call['name'] === AssistantTools::SHOW_TABLE) {
+                $table = AssistantTools::table($call['input']);
+
+                if ($table) {
+                    $emit('table', $table);
+                }
+
+                $state['answered'][$call['id']] = $table
+                    ? ['content' => 'Table shown to the person under your message.', 'is_error' => false]
+                    : ['content' => 'Table not drawn: it needs at least 2 columns and one row.', 'is_error' => true];
+
                 continue;
             }
 

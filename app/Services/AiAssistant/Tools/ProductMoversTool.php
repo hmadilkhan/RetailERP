@@ -11,7 +11,7 @@ class ProductMoversTool extends SalesTool
 
     protected function description(): string
     {
-        return 'Compares item sales between a period and a comparison period (the same number of days just before by default, or the same dates last year, or dates you give): '
+        return 'Compares item sales between a period and a comparison period (by default the previous month for a month, otherwise the same number of days just before; or the same dates last year, or dates you give): '
             .'the products (or departments) whose sales amount rose most and fell most, with both amounts and quantities, plus what sold only in one of the two periods. '
             .'Use for "kya zyada bik raha hai / kya kam ho gaya".';
     }
@@ -20,7 +20,7 @@ class ProductMoversTool extends SalesTool
     {
         return [
             ...self::periodProperties(),
-            'compare' => ['type' => 'string', 'enum' => ['previous', 'last_year'], 'description' => 'previous (default) or last_year. Ignored when compare_from and compare_to are given.'],
+            'compare' => ['type' => 'string', 'enum' => ['previous', 'last_year'], 'description' => 'previous (default) = the previous calendar month when the period starts on the 1st of a month (the whole month, or the same days of it), otherwise the same number of days just before; last_year = the same dates a year earlier.'],
             'compare_from' => ['type' => 'string', 'description' => 'Optional comparison period start, YYYY-MM-DD.'],
             'compare_to' => ['type' => 'string', 'description' => 'Optional comparison period end, YYYY-MM-DD.'],
             'group' => ['type' => 'string', 'enum' => ['product', 'department', 'sub_department'], 'description' => 'product (default), department or sub_department.'],

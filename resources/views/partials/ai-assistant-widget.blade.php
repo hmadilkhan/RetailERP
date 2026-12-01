@@ -71,6 +71,17 @@
     .aia-chart { margin-top: 8px; padding: 8px; border: 1px solid var(--aia-line); border-radius: 10px; background: #fff; white-space: normal; }
     .aia-chart b { display: block; margin-bottom: 4px; font-size: 12px; color: var(--aia-ink); }
     .aia-chart svg { display: block; width: 100%; height: auto; }
+    .aia-table { margin-top: 8px; border: 1px solid var(--aia-line); border-radius: 10px; background: #fff; white-space: normal; overflow: hidden; }
+    .aia-table b { display: block; padding: 8px 10px 6px; font-size: 12px; color: var(--aia-ink); }
+    .aia-table-scroll { overflow-x: auto; }
+    .aia-table table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    .aia-table th { padding: 6px 10px; background: #f1f5f9; color: var(--aia-mute); font-size: 11px; font-weight: 700; text-align: left; white-space: nowrap; }
+    .aia-table td { padding: 6px 10px; border-top: 1px solid #eef2f7; color: var(--aia-ink); white-space: nowrap; }
+    .aia-table td:first-child { color: var(--aia-text); font-weight: 600; white-space: normal; }
+    .aia-table .is-num { text-align: right; font-variant-numeric: tabular-nums; }
+    .aia-table .is-up { color: #15803d; font-weight: 700; }
+    .aia-table .is-down { color: #b91c1c; font-weight: 700; }
+    .aia-table small { display: block; padding: 6px 10px 8px; color: var(--aia-mute); font-size: 11px; }
     .aia-legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; font-size: 11px; color: var(--aia-mute); }
     .aia-legend i { display: inline-block; width: 9px; height: 9px; margin-right: 4px; border-radius: 2px; vertical-align: -1px; }
     .aia-foot { display: flex; align-items: flex-end; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--aia-line); background: #fff; }
@@ -287,6 +298,39 @@
         return box;
     }
 
+    // ---- tables ----
+    function table(t) {
+        var box = el('div', 'aia-table');
+        if (t.title) { box.appendChild(el('b', null, t.title)); }
+        var scrollBox = el('div', 'aia-table-scroll');
+        var tbl = el('table'), head = el('tr');
+        var numeric = function (v) { return /^[▲▼+\-−]?\s*(rs\.?\s*)?[\d.,]+\s*(%|lakh|crore|cr|l|k|million)?$/i.test(String(v).trim()); };
+        t.columns.forEach(function (c, i) {
+            var th = el('th', null, c);
+            if (i > 0 && t.rows.every(function (r) { return !r[i] || numeric(r[i]); })) { th.className = 'is-num'; }
+            head.appendChild(th);
+        });
+        var thead = el('thead'); thead.appendChild(head); tbl.appendChild(thead);
+        var tbody = el('tbody');
+        t.rows.forEach(function (r) {
+            var tr = el('tr');
+            r.forEach(function (v, i) {
+                var td = el('td', null, v), cls = [];
+                if (i > 0 && numeric(v)) { cls.push('is-num'); }
+                if (/^\s*(▲|\+)/.test(v)) { cls.push('is-up'); }
+                if (/^\s*(▼|−|-\s*\d)/.test(v)) { cls.push('is-down'); }
+                td.className = cls.join(' ');
+                tr.appendChild(td);
+            });
+            tbody.appendChild(tr);
+        });
+        tbl.appendChild(tbody);
+        scrollBox.appendChild(tbl);
+        box.appendChild(scrollBox);
+        if (t.note) { box.appendChild(el('small', null, t.note)); }
+        return box;
+    }
+
     // ---- talking to the server ----
     function load() {
         state.loaded = true;
@@ -300,6 +344,7 @@
                 data.messages.forEach(function (m) {
                     if (m.role === 'user') { userBubble(m.text); return; }
                     var b = botBubble(m.text);
+                    (m.tables || []).forEach(function (t) { b.bubble.appendChild(table(t)); });
                     (m.charts || []).forEach(function (c) { b.bubble.appendChild(chart(c)); });
                 });
                 if (data.replies && data.replies.options) { chips(data.replies.options); }
@@ -349,6 +394,8 @@
             } else if (event === 'tool') {
                 status.lastChild.textContent = (TOOL_LABELS[data.name] || 'Data dekh rahi hoon') + '…';
                 bot.bubble.appendChild(status);
+            } else if (event === 'table') {
+                bot.bubble.insertBefore(table(data), status.parentNode ? status : null);
             } else if (event === 'chart') {
                 bot.bubble.insertBefore(chart(data), status.parentNode ? status : null);
             } else if (event === 'replies') {
@@ -406,7 +453,7 @@
         }).then(function () {
             if (!finished) { fail('Jawab poora nahi aaya.', true); }
             if (status.parentNode) { status.remove(); }
-            if (!bot.text.textContent.trim() && !bot.bubble.querySelector('.aia-chart, .aia-error')) { bot.bubble.remove(); }
+            if (!bot.text.textContent.trim() && !bot.bubble.querySelector('.aia-chart, .aia-table, .aia-error')) { bot.bubble.remove(); }
             setBusy(false);
             if (carry) { send(null, true); return; }
             if (state.pendingChips) { chips(state.pendingChips); state.pendingChips = null; }
