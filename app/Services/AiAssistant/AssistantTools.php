@@ -50,6 +50,7 @@ class AssistantTools
                 .'and for any list of 3 or more items with figures, instead of writing the figures in sentences. '
                 .'Write each cell as the person should read it ("Rs 78.6 lakh", "4,846", "28.2%"); copy the figures from tool results, never make them up. '
                 .'Put the change in its own column starting with ▲ for up or ▼ for down ("▼ 25.1%"). At most '.self::TABLE_ROWS.' rows and '.self::TABLE_COLUMNS.' columns. '
+                .'Keep every cell short — a number or a few words, never a sentence; the chat is narrow (about 380 px). An explanation goes in note, or in your message. '
                 .'Call it together with offer_replies.',
             'input_schema' => [
                 'type' => 'object',

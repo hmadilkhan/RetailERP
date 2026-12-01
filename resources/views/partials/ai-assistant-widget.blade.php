@@ -57,6 +57,7 @@
     .aia-msg { max-width: 88%; padding: 10px 12px; border-radius: 12px; font-size: 13.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--aia-text); }
     .aia-msg.is-user { align-self: flex-end; background: var(--aia-green); color: #fff; border-bottom-right-radius: 4px; }
     .aia-msg.is-bot { align-self: flex-start; background: #fff; border: 1px solid var(--aia-line); border-bottom-left-radius: 4px; }
+    .aia-msg.is-wide { align-self: stretch; max-width: 100%; }
     .aia-status { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--aia-mute); white-space: normal; }
     .aia-status:not(:first-child) { margin-top: 8px; }
     .aia-dots { display: inline-flex; gap: 3px; }
@@ -71,16 +72,23 @@
     .aia-chart { margin-top: 8px; padding: 8px; border: 1px solid var(--aia-line); border-radius: 10px; background: #fff; white-space: normal; }
     .aia-chart b { display: block; margin-bottom: 4px; font-size: 12px; color: var(--aia-ink); }
     .aia-chart svg { display: block; width: 100%; height: auto; }
-    .aia-table { margin-top: 8px; border: 1px solid var(--aia-line); border-radius: 10px; background: #fff; white-space: normal; overflow: hidden; }
+    .aia-table { margin-top: 8px; border: 1px solid var(--aia-line); border-radius: 10px; background: #fff; white-space: normal; overflow: hidden; overflow-wrap: normal; word-break: normal; }
     .aia-table b { display: block; padding: 8px 10px 6px; font-size: 12px; color: var(--aia-ink); }
     .aia-table-scroll { overflow-x: auto; }
     .aia-table table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-    .aia-table th { padding: 6px 10px; background: #f1f5f9; color: var(--aia-mute); font-size: 11px; font-weight: 700; text-align: left; white-space: nowrap; }
-    .aia-table td { padding: 6px 10px; border-top: 1px solid #eef2f7; color: var(--aia-ink); white-space: nowrap; }
-    .aia-table td:first-child { color: var(--aia-text); font-weight: 600; white-space: normal; }
-    .aia-table .is-num { text-align: right; font-variant-numeric: tabular-nums; }
+    .aia-table th { padding: 6px 8px; background: #f1f5f9; color: var(--aia-mute); font-size: 11px; font-weight: 700; text-align: left; }
+    .aia-table td { padding: 6px 8px; border-top: 1px solid #eef2f7; color: var(--aia-ink); vertical-align: top; }
+    .aia-table td:first-child { min-width: 88px; color: var(--aia-text); font-weight: 600; }
+    .aia-table .is-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .aia-table .is-up { color: #15803d; font-weight: 700; }
     .aia-table .is-down { color: #b91c1c; font-weight: 700; }
+    @media (max-width: 640px) {
+        .aia-body { padding: 10px; }
+        .aia-msg.is-wide { padding: 8px; }
+        .aia-table table { font-size: 12px; }
+        .aia-table th, .aia-table td { padding: 5px 6px; }
+        .aia-table td:first-child { min-width: 70px; }
+    }
     .aia-table small { display: block; padding: 6px 10px 8px; color: var(--aia-mute); font-size: 11px; }
     .aia-legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; font-size: 11px; color: var(--aia-mute); }
     .aia-legend i { display: inline-block; width: 9px; height: 9px; margin-right: 4px; border-radius: 2px; vertical-align: -1px; }
@@ -346,6 +354,7 @@
                     var b = botBubble(m.text);
                     (m.tables || []).forEach(function (t) { b.bubble.appendChild(table(t)); });
                     (m.charts || []).forEach(function (c) { b.bubble.appendChild(chart(c)); });
+                    if ((m.tables || []).length || (m.charts || []).length) { b.bubble.classList.add('is-wide'); }
                 });
                 if (data.replies && data.replies.options) { chips(data.replies.options); }
                 if (data.continue) { send(null, true); }
@@ -395,8 +404,10 @@
                 status.lastChild.textContent = (TOOL_LABELS[data.name] || 'Data dekh rahi hoon') + '…';
                 bot.bubble.appendChild(status);
             } else if (event === 'table') {
+                bot.bubble.classList.add('is-wide');
                 bot.bubble.insertBefore(table(data), status.parentNode ? status : null);
             } else if (event === 'chart') {
+                bot.bubble.classList.add('is-wide');
                 bot.bubble.insertBefore(chart(data), status.parentNode ? status : null);
             } else if (event === 'replies') {
                 state.pendingChips = data.options;
