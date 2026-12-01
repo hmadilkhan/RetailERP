@@ -40,7 +40,17 @@ class SpokenUrdu
         // Said "tack" even on eleven_v4_turbo (heard 2026-11-27).
         'ٹک' => 'tick',
         'منتظر' => 'مُنتظِر',
+        // Heard on the RetailERP assistant, 2026-12-01 (Snowhite): بل read as "ball", اوسط as "osat".
+        // Pakistani business Urdu says these in English anyway.
+        'بلوں' => 'bills',
+        'بلز' => 'bills',
+        'بل' => 'bill',
+        'اوسطاً' => 'average',
+        'اوسط' => 'average',
     ];
+
+    /** کل meaning "total" (read as kal, "yesterday"), when an amount or a total-like word follows. */
+    private const TOTAL = '/(?<!\p{L})کل(?=\s+(?:سیلز|رقم|خرچ|گاہک|آرڈر|بل|ملا|ڈسکاؤنٹ|منافع|\d))/u';
 
     public static function forVoice(string $text): string
     {
@@ -52,6 +62,20 @@ class SpokenUrdu
         foreach (self::WORDS as $written => $spoken) {
             $text = preg_replace('/(?<!\p{L})'.preg_quote($written, '/').'(?!\p{L})/u', $spoken, $text);
         }
+
+        $text = preg_replace(self::TOTAL, 'ٹوٹل', $text);
+
+        // "78.7 لاکھ" / "1.08 کروڑ": the fraction said as the next unit down (78 لاکھ 70 ہزار, ایک کروڑ آٹھ لاکھ).
+        $text = preg_replace_callback('/(?<![\p{L}\d.])(\d+)\.(\d{1,2})\s*(لاکھ|کروڑ)/u', function (array $m) {
+            $whole = (int) $m[1];
+            $fraction = (int) str_pad($m[2], 2, '0');
+
+            if ($m[3] === 'کروڑ') {
+                return self::words($whole).' کروڑ'.($fraction > 0 ? ' '.self::words($fraction).' لاکھ' : '');
+            }
+
+            return self::words($whole).' لاکھ'.($fraction > 0 ? ' '.self::words($fraction * 1000).'' : '');
+        }, $text);
 
         // "Rs 49,476" or "Rs. 7,440.50": rupees, and paisa when there are any.
         $text = preg_replace_callback('/\bRs\.?\s*(\d[\d,]*)(?:\.(\d{1,2}))?(?![\d\p{L}])/u', function (array $m) {

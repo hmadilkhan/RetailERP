@@ -44,15 +44,25 @@ class ElevenLabsSpeech implements TextToSpeech
     {
         $voice = $this->voices[$lang] ?? $this->voices['ur'];
 
-        $response = Http::withHeaders(['xi-api-key' => $this->key])
-            ->withOptions(['stream' => true])
-            ->timeout(30)
-            ->post(sprintf(self::URL, rawurlencode($voice)), [
-                // Amounts in words and a few words respelled, as Reva says them right.
-                'text' => $lang === 'ur' ? SpokenUrdu::forVoice($text) : $text,
-                'model_id' => $this->model,
-                'language_code' => $lang,
-            ]);
+        // 429 = too many requests at once for the plan (seen live 2026-12-01 on long answers):
+        // wait a moment and try again, twice, before the sentence is given up.
+        for ($attempt = 1; ; $attempt++) {
+            $response = Http::withHeaders(['xi-api-key' => $this->key])
+                ->withOptions(['stream' => true])
+                ->timeout(30)
+                ->post(sprintf(self::URL, rawurlencode($voice)), [
+                    // Amounts in words and a few words respelled, as Reva says them right.
+                    'text' => $lang === 'ur' ? SpokenUrdu::forVoice($text) : $text,
+                    'model_id' => $this->model,
+                    'language_code' => $lang,
+                ]);
+
+            if ($response->status() !== 429 || $attempt === 3) {
+                break;
+            }
+
+            usleep(700_000 * $attempt);
+        }
 
         if (! $response->successful()) {
             throw new RuntimeException("ElevenLabs text to speech failed with HTTP {$response->status()}.");

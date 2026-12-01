@@ -546,15 +546,13 @@
         var barText = bar.querySelector('.aia-vtext');
         var langBtn = bar.querySelector('[data-aia="lang"]');
         var RATE = 16000;
-        var FILLERS = { ur: ['اچھا، دیکھتی ہوں۔', 'جی، ایک لمحہ۔', 'ٹھیک ہے، دیکھتی ہوں۔'], en: ['Okay, let me look.', 'One moment.', 'Sure, let me check.'] };
         var LABELS = {
             ur: { listen: 'Sun rahi hoon… bolein', think: 'Samajh rahi hoon…', speak: 'Bol rahi hoon', heardNothing: 'Kuch suna nahi — mic dabake dobara bolein', denied: 'Mic ki ijazat dein (address bar ke mic icon se)', noMic: 'Mic nahi mila', failed: 'Sun nahi saki — dobara bolein' },
             en: { listen: 'Listening… speak now', think: 'Thinking…', speak: 'Speaking', heardNothing: 'Did not hear anything — tap the mic to try again', denied: 'Allow the microphone (mic icon in the address bar)', noMic: 'No microphone found', failed: 'Could not hear that — try again' }
         };
         var lang = store.get('aia-voice-lang') === 'en' ? 'en' : 'ur';
         var active = false, phase = 'idle', cancelListen = null, context = null;
-        var queue = [], current = null, pending = '', firstOfReply = true, generation = 0, onIdle = null, lastFiller = '';
-        var fillerAudio = {};
+        var queue = [], current = null, pending = '', firstOfReply = true, generation = 0, onIdle = null;
 
         function label(key) { return LABELS[lang][key]; }
 
@@ -669,7 +667,7 @@
                 if (result.cancelled) { return; }
                 if (result.error) { active = false; setPhase('idle', label(result.error)); return; }
                 if (!result.text) { active = false; setPhase('idle', label('heardNothing')); return; }
-                playFiller();
+                // No spoken filler ("Acha, ek lamha" sounded put on, user 2026-12-01): the bar says it is thinking.
                 send(result.text, false, false, true);
             });
         }
@@ -697,12 +695,34 @@
             a.src = cfg.voice.speak + '?' + new URLSearchParams({ text: text, lang: lang, v: cfg.voice.key }).toString();
             return a;
         }
-        function release(a) {
+        function release(item) {
+            var a = item && item.audio;
             if (!a) { return; }
             a.onplaying = a.onended = a.onerror = null;
             a.pause();
             a.removeAttribute('src');
             try { a.load(); } catch (e) { /* ignore */ }
+            item.audio = null;
+        }
+        // At most two sentences are being voiced at once (the one playing and the next): ElevenLabs
+        // refuses more at a time (HTTP 429, seen live 2026-12-01) and the skipped sentences cut the answer.
+        function prefetch() {
+            if (queue[0] && !queue[0].audio) { queue[0].audio = audioFor(queue[0].text); }
+        }
+        function play(item) {
+            var mine = generation, a = item.audio || (item.audio = audioFor(item.text));
+            var done = function () { if (mine === generation && current === item) { next(); } };
+            a.onended = done;
+            // A sentence that could not be voiced is asked for once more, then skipped (not waited on).
+            a.onerror = function () {
+                if (mine !== generation || current !== item) { return; }
+                if (item.retried) { done(); return; }
+                item.retried = true;
+                release(item);
+                setTimeout(function () { if (mine === generation && current === item) { play(item); } }, 800);
+            };
+            var played = a.play();
+            if (played && played.catch) { played.catch(function () { if (a.onerror) { a.onerror(); } }); }
         }
         function next() {
             release(current);
@@ -714,25 +734,20 @@
                 return;
             }
             setPhase('speaking');
-            var mine = generation, a = current, done = function () { if (mine === generation) { next(); } };
-            a.onplaying = function () { a.onplaying = null; stopFiller(); };
-            a.onended = done;
-            a.onerror = done; // a sentence that could not be voiced is skipped, not waited on
-            var played = a.play();
-            if (played && played.catch) { played.catch(done); }
+            play(current);
+            prefetch();
         }
         function enqueue(written) {
             var spoken = forSpeech(written);
             while (spoken.length > 550) { // the server reads at most 600 characters at a time
                 var cut = spoken.lastIndexOf(' ', 550);
-                queue.push(audioFor(spoken.slice(0, cut > 0 ? cut : 550)));
+                queue.push({ text: spoken.slice(0, cut > 0 ? cut : 550) });
                 spoken = spoken.slice(cut > 0 ? cut + 1 : 550);
             }
-            if (spoken === '') { return; }
+            if (spoken !== '') { queue.push({ text: spoken }); }
+            if (!queue.length) { return; }
             firstOfReply = false;
-            // Every sentence starts loading the moment it is complete, so the next is ready in time.
-            queue.push(audioFor(spoken));
-            if (!current) { next(); }
+            if (!current) { next(); } else { prefetch(); }
         }
         function feed(delta) {
             if (!active) { return; }
@@ -749,26 +764,8 @@
             generation++;
             queue.forEach(release); release(current);
             queue = []; current = null; pending = ''; onIdle = null; firstOfReply = true;
-            stopFiller();
         }
 
-        // ---- fillers: a word so the person knows they were heard ----
-        function prepareFillers() {
-            FILLERS[lang].forEach(function (line) { if (!fillerAudio[lang + line]) { fillerAudio[lang + line] = audioFor(line); } });
-        }
-        function playFiller() {
-            var lines = FILLERS[lang].filter(function (l) { return l !== lastFiller; });
-            var line = lines[Math.floor(Math.random() * lines.length)], a = fillerAudio[lang + line];
-            lastFiller = line;
-            if (!a || current) { return; }
-            stopFiller();
-            a.currentTime = 0;
-            var played = a.play();
-            if (played && played.catch) { played.catch(function () {}); }
-            voiceFiller = a;
-        }
-        var voiceFiller = null;
-        function stopFiller() { if (voiceFiller) { voiceFiller.pause(); voiceFiller = null; } }
 
         function end() {
             active = false;
@@ -781,7 +778,6 @@
             if (phase === 'listening') { end(); return; }
             if (state.busy) { return; }
             active = true;
-            prepareFillers();
             listen();
         });
         bar.querySelector('[data-aia="vstop"]').addEventListener('click', end);
@@ -790,7 +786,6 @@
             store.set('aia-voice-lang', lang);
             langBtn.textContent = lang === 'ur' ? 'اردو' : 'English';
             if (phase !== 'idle') { setPhase(phase); }
-            if (active) { prepareFillers(); }
         });
 
         return {

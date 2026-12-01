@@ -7,6 +7,7 @@ use App\Services\AiAssistant\AssistantUser;
 use App\Services\AiAssistant\Speech\SpeechToText;
 use App\Services\AiAssistant\Speech\SpeechVocabulary;
 use App\Services\AiAssistant\Speech\TextToSpeech;
+use App\Services\AiAssistant\Speech\UrduScript;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -99,6 +100,12 @@ class AiAssistantSpeechController extends Controller
 
         if ($text !== null && SpeechVocabulary::isEcho($text, $words)) {
             $text = null;
+        }
+
+        // Urdu that came back in Hindi script is put in Urdu script now (about a second), so the
+        // person's words show in Urdu from the start (user, 2026-12-01: "beech beech me Hindi").
+        if ($text !== null && UrduScript::needsConverting($text)) {
+            $text = app(UrduScript::class)->convert($text);
         }
 
         return response()->json(['data' => ['text' => $text]]);
