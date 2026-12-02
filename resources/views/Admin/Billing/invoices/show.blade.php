@@ -421,7 +421,12 @@
                             <td>{{ $loop->iteration }}</td>
                             <td>{{ date('M d, Y', strtotime($payment->payment_date)) }}</td>
                             <td class="text-success"><strong>PKR {{ number_format($payment->amount, 2) }}</strong></td>
-                            <td>{{ optional($payment->voucher)->voucher_no ?? '-' }}</td>
+                            <td>
+                                {{ optional($payment->voucher)->voucher_no ?? '-' }}
+                                @if($payment->voucher)
+                                    @include('partials.voucher-whatsapp-status', ['voucher' => $payment->voucher])
+                                @endif
+                            </td>
                             <td>{{ optional($payment->paymentMode)->payment_mode ?? 'N/A' }}</td>
                             <td>{{ $payment->reference_no ?? '-' }}</td>
                             <td>{{ $payment->narration ?? '-' }}</td>

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\WhatsAppUserAccess;
 use App\pdfClass;
+use App\Services\PaymentVoucherService;
 use App\report as ReportModel;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -56,6 +57,8 @@ class WhatsAppController extends Controller
     public function handle(Request $request)
     {
         Log::info($request->all());
+
+        $this->applyDeliveryStatuses($request);
 
         $message = $request->entry[0]['changes'][0]['value']['messages'][0] ?? null;
 
@@ -221,6 +224,28 @@ class WhatsAppController extends Controller
     | 3️⃣ Send Interactive Menu
     |--------------------------------------------------------------------------
     */
+    /**
+     * Meta reports delivery of messages we sent (sent / delivered / read / failed)
+     * through the same webhook. Write them to the payment voucher they belong to.
+     */
+    private function applyDeliveryStatuses(Request $request): void
+    {
+        foreach ((array) $request->input('entry', []) as $entry) {
+            foreach ((array) ($entry['changes'] ?? []) as $change) {
+                foreach ((array) ($change['value']['statuses'] ?? []) as $status) {
+                    if (!is_array($status)) {
+                        continue;
+                    }
+                    try {
+                        app(PaymentVoucherService::class)->applyWhatsAppStatus($status);
+                    } catch (Throwable $e) {
+                        report($e);
+                    }
+                }
+            }
+        }
+    }
+
     private function sendMenu($number)
     {
         $payload = [

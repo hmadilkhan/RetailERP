@@ -9,6 +9,7 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Throwable;
@@ -131,6 +132,12 @@ class PaymentVoucherService
         if (!$response->successful()) {
             $voucher->whatsapp_status = 'failed';
             $voucher->whatsapp_to = $to;
+            if (self::tracksDelivery()) {
+                $voucher->whatsapp_message_id = null;
+                $voucher->whatsapp_error = Str::limit('(HTTP ' . $response->status() . ') '
+                    . ($response->json('error.message') ?? $response->body()), 495);
+                $voucher->whatsapp_status_at = now();
+            }
             $voucher->save();
 
             Log::warning('WhatsApp payment voucher send failed', [
@@ -147,6 +154,13 @@ class PaymentVoucherService
         $voucher->whatsapp_status = 'sent';
         $voucher->whatsapp_to = $to;
         $voucher->whatsapp_sent_at = now();
+        if (self::tracksDelivery()) {
+            // Meta accepting the request is not delivery: the webhook reports
+            // failed / delivered / read later against this message id.
+            $voucher->whatsapp_message_id = $response->json('messages.0.id');
+            $voucher->whatsapp_error = null;
+            $voucher->whatsapp_status_at = now();
+        }
         $voucher->save();
 
         return [
@@ -155,6 +169,74 @@ class PaymentVoucherService
             'filename' => $document['filename'],
             'url' => $document['url'],
         ];
+    }
+
+    /**
+     * Writes a WhatsApp webhook status (sent / delivered / read / failed) to the
+     * voucher that message belongs to. Returns false when no voucher has that id.
+     */
+    public function applyWhatsAppStatus(array $status): bool
+    {
+        $messageId = (string) ($status['id'] ?? '');
+        $state = (string) ($status['status'] ?? '');
+        if ($messageId === '' || !self::tracksDelivery()) {
+            return false;
+        }
+
+        $voucher = PaymentVoucher::where('whatsapp_message_id', $messageId)->first();
+        if (!$voucher) {
+            return false;
+        }
+
+        $rank = ['pending' => 0, 'sent' => 1, 'delivered' => 2, 'read' => 3];
+        $at = isset($status['timestamp']) && ctype_digit((string) $status['timestamp'])
+            ? Carbon::createFromTimestamp((int) $status['timestamp'])->setTimezone(config('app.timezone'))
+            : now();
+
+        if ($state === 'failed') {
+            $error = $status['errors'][0] ?? [];
+            $text = trim(implode(' ', array_filter([
+                isset($error['code']) ? '(' . $error['code'] . ')' : null,
+                $error['title'] ?? $error['message'] ?? 'Message failed',
+                isset($error['error_data']['details']) ? '- ' . $error['error_data']['details'] : null,
+            ])));
+
+            $voucher->whatsapp_status = 'failed';
+            $voucher->whatsapp_error = Str::limit($text, 495);
+        } elseif (isset($rank[$state])) {
+            // Webhooks can arrive out of order: never step back (read -> delivered),
+            // and a failure stays a failure.
+            $current = (string) $voucher->whatsapp_status;
+            if ($current === 'failed' || ($rank[$current] ?? -1) >= $rank[$state]) {
+                return true;
+            }
+            $voucher->whatsapp_status = $state;
+        } else {
+            return true;
+        }
+
+        $voucher->whatsapp_status_at = $at;
+        $voucher->save();
+
+        if ($state === 'failed') {
+            Log::warning('WhatsApp payment voucher delivery failed', [
+                'voucher_id' => $voucher->id,
+                'voucher_no' => $voucher->voucher_no,
+                'company_id' => $voucher->company_id,
+                'to' => $voucher->whatsapp_to,
+                'error' => $voucher->whatsapp_error,
+            ]);
+        }
+
+        return true;
+    }
+
+    public static function tracksDelivery(): bool
+    {
+        static $has = null;
+
+        // SHOW COLUMNS (not information_schema): cheap, and sees a session's temporary table too.
+        return $has ??= !empty(DB::select("SHOW COLUMNS FROM payment_vouchers LIKE 'whatsapp_message_id'"));
     }
 
     private function sendWhatsAppTemplateWithDocument(

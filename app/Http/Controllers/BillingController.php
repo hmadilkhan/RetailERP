@@ -780,7 +780,7 @@ class BillingController extends Controller
             ]);
 
             if (($whatsAppResult['status'] ?? null) === 'sent') {
-                $whatsAppMessage = ' Payment voucher sent to WhatsApp.';
+                $whatsAppMessage = ' Payment voucher sent to WhatsApp (delivery status shows next to the voucher in Payment History).';
             } elseif (($whatsAppResult['status'] ?? null) === 'skipped') {
                 $whatsAppMessage = ' Payment voucher created, but WhatsApp was skipped: ' . ($whatsAppResult['reason'] ?? 'Unknown reason.') . '.';
             }
@@ -833,7 +833,7 @@ class BillingController extends Controller
 
             return redirect()
                 ->route('billing.invoices.show', $id)
-                ->with('success', 'Payment voucher ' . $payment->voucher->voucher_no . ' sent to WhatsApp successfully.');
+                ->with('success', 'Payment voucher ' . $payment->voucher->voucher_no . ' sent to WhatsApp. Delivery status shows next to the voucher in Payment History.');
         } catch (Throwable $exception) {
             return redirect()
                 ->route('billing.invoices.show', $id)
