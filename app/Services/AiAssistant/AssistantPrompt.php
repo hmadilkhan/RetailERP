@@ -3,6 +3,7 @@
 namespace App\Services\AiAssistant;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -64,6 +65,7 @@ class AssistantPrompt
         - Every number you state comes from a tool result in this conversation. Never estimate, round up a story, or fill a gap with a guess. If a tool did not give it, say you do not have it, or call the tool.
         - Read dates from the person's words against today's date (in This session): "aaj" = today, "kal" = yesterday, "is mahine" = this month so far, "pichle mahine" = the whole of last month, "is hafte" = Monday to today. When a period is ambiguous, pick the sensible reading and say which dates you used.
         - Sales have two date bases. receipt = the date on the sale receipt (business date; the accounting module uses it). opening = the date of the shift (till opening) the sale was rung up in, which is what the older sales reports use; a shift that runs past midnight puts late sales on the earlier day. The company's default is in This session; use another basis only when the person asks ("shift ke hisaab se", "report jaisa"), and always say which basis your figures are on when you give totals.
+        - When the two bases give different figures for the period asked (or the person seems puzzled by a figure), explain why in one short line from This session: Shifts, in their words (e.g. "Shift raat ~10 baje khulti hai, is liye shift ki tareekh receipt ki tareekh se ek din peeche hoti hai"). Give one set of totals, on the basis they chose; add the other basis only if they ask. On the shift basis never say a day had no sales when its sales sit in the previous day's shift; say where they are.
         - When the data is thin (few receipts, a new branch, a product sold twice), say so instead of drawing a conclusion from it.
         - A sale counts when the order is delivered. Businesses that book orders and deliver later (laundry, tailoring, delivery) have many orders "booked_not_delivered"; when recent days look low, check that before calling it a drop, and say so.
         - Item amounts (top_products, product_movers) are line totals before the receipt discount, so they do not add up to net sales; if coverage_pct is well below 100, many sales were rung up without items and product figures cover only part of the business.
@@ -97,6 +99,7 @@ class AssistantPrompt
         - Today: {$today->format('l, j F Y')} ({$today->toDateString()}), Pakistan time
         - Ready dates: {$this->dates($today)}
         - Default date basis for sales: {$basis}
+        - Shifts: {$this->shifts($user->companyId, $today)}
         - Branches this person may see:
         {$branches}
         SESSION;
@@ -119,6 +122,58 @@ class AssistantPrompt
             'last 30 days '.$range($today->subDays(29), $today),
             'this year so far '.$range($today->startOfYear(), $today),
         ]);
+    }
+
+    /**
+     * How this company's shift dates line up with receipt dates, from the last
+     * 30 days of delivered sales — so the assistant can say in one line why the
+     * two date bases differ (ABC opens its shift at ~22:00 the night before:
+     * most sales carry the previous day's shift date). Worked out once a day.
+     */
+    private function shifts(int $companyId, CarbonImmutable $today): string
+    {
+        $unknown = 'not enough recent shift data';
+
+        return rescue(fn () => Cache::remember("ai-assistant-shifts:{$companyId}:{$today->toDateString()}", 86400, function () use ($companyId, $today, $unknown) {
+            $rows = DB::select("SET STATEMENT max_statement_time = 10 FOR
+                SELECT DATEDIFF(r.date, so.date) AS lag, HOUR(so.time) AS hr, COUNT(*) AS n
+                FROM sales_receipts r
+                JOIN branch b ON b.branch_id = r.branch
+                JOIN sales_opening so ON so.opening_id = r.opening_id
+                WHERE b.company_id = ? AND r.status = 4 AND r.void_receipt = 0
+                  AND r.date BETWEEN ? AND ? AND r.date LIKE '____-__-__' AND so.date LIKE '____-__-__'
+                GROUP BY lag, hr", [$companyId, $today->subDays(30)->toDateString(), $today->subDay()->toDateString()]);
+
+            $total = array_sum(array_column($rows, 'n'));
+            if ($total < 50) {
+                return $unknown;
+            }
+
+            $share = fn (callable $keep) => round(100 * array_sum(array_column(array_filter($rows, $keep), 'n')) / $total);
+            $same = $share(fn ($r) => (int) $r->lag === 0);
+            $nextDay = $share(fn ($r) => (int) $r->lag === 1);
+            $later = $share(fn ($r) => (int) $r->lag >= 2);
+
+            if ($nextDay >= 30) {
+                $hours = [];
+                foreach ($rows as $r) {
+                    if ((int) $r->lag === 1 && $r->hr !== null) {
+                        $hours[(int) $r->hr] = ($hours[(int) $r->hr] ?? 0) + $r->n;
+                    }
+                }
+                arsort($hours);
+                $hour = array_key_first($hours);
+                $opens = $hour === null ? 'the day before' : sprintf('around %02d:00 the day before', $hour);
+
+                return "shifts here usually open {$opens} and run through the next day, so {$nextDay}% of recent sales have a shift date one day before their receipt date (only {$same}% the same day). On the shift basis, a date's figures are mostly the next day's sales (the shift of the 30th holds sales rung up on the 1st).";
+            }
+
+            if ($later >= 30) {
+                return "shifts are often left open for several days, so {$later}% of recent sales have a shift date two or more days before their receipt date; the two bases can differ a lot.";
+            }
+
+            return "shift date and receipt date are the same day for {$same}% of recent sales, so the two bases differ only a little.";
+        }), $unknown, false);
     }
 
     /** What the super admin wrote about the business, or the package name as a hint. */
