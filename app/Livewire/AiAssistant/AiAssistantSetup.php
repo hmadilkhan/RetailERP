@@ -17,7 +17,6 @@ class AiAssistantSetup extends Component
     public $dateBasis = 'receipt';
     public $dailyCalls = '';
     public $businessNote = '';
-    public $saleRule = 'auto';
 
     public function mount(): void
     {
@@ -31,7 +30,6 @@ class AiAssistantSetup extends Component
         $this->dateBasis = $setting->date_basis ?? 'receipt';
         $this->dailyCalls = $setting?->daily_calls ?? '';
         $this->businessNote = $setting?->business_note ?? '';
-        $this->saleRule = $setting?->sale_rule ?? 'auto';
     }
 
     public function enable(): void
@@ -60,7 +58,6 @@ class AiAssistantSetup extends Component
             'dateBasis' => 'required|in:'.implode(',', AiAssistantSetting::DATE_BASES),
             'dailyCalls' => 'nullable|integer|min:1|max:100000',
             'businessNote' => 'nullable|string|max:500',
-            'saleRule' => 'required|in:'.implode(',', \App\Services\AiAssistant\SalesInsightService::RULES),
         ], [], ['companyId' => 'company', 'dailyCalls' => 'daily limit', 'businessNote' => 'about the business']);
 
         $values = [
@@ -68,11 +65,6 @@ class AiAssistantSetup extends Component
             'daily_calls' => $this->dailyCalls === '' ? null : (int) $this->dailyCalls,
             'business_note' => trim((string) $this->businessNote) ?: null,
         ];
-
-        if (Schema::hasColumn('ai_assistant_settings', 'sale_rule')) {
-            $values['sale_rule'] = $this->saleRule;
-            \Illuminate\Support\Facades\Cache::forget('ai-sale-rule:'.(int) $this->companyId);
-        }
 
         if ($enabled !== null) {
             $values['enabled'] = $enabled;
@@ -84,16 +76,6 @@ class AiAssistantSetup extends Component
 
         AiAssistantSetting::updateOrCreate(['company_id' => (int) $this->companyId], $values);
         AssistantAvailability::forget();
-    }
-
-    /** What auto finds for the company (last 60 days), shown next to the choice. */
-    private function detected(int $companyId): ?array
-    {
-        try {
-            return \Illuminate\Support\Facades\Cache::remember("ai-sale-rule-detail:{$companyId}", 600, fn () => app(\App\Services\AiAssistant\SalesInsightService::class)->detectRule($companyId));
-        } catch (\Throwable) {
-            return null;
-        }
     }
 
     public function render()
@@ -116,7 +98,6 @@ class AiAssistantSetup extends Component
             'companies' => $companies,
             'rows' => $rows,
             'selected' => $this->companyId ? $settings->firstWhere('company_id', (int) $this->companyId) : null,
-            'detected' => $this->companyId && $ready ? $this->detected((int) $this->companyId) : null,
             'defaultDaily' => (int) config('ai_assistant.daily_calls'),
         ])->layout('layouts.master-tailwind');
     }

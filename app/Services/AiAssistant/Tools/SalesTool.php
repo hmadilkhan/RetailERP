@@ -47,9 +47,6 @@ abstract class SalesTool extends Tool
             'to' => $to->toDateString(),
             'days' => (int) $from->diffInDays($to) + 1,
             'date_basis' => $basis,
-            'sales_counted' => app(SalesInsightService::class)->rule($branches) === 'booked'
-                ? 'all orders except void / cancelled (this business does not mark orders Delivered, so booked orders are its sales)'
-                : 'delivered orders only (orders still pending / processing are shown separately as booked_not_delivered)',
             'branches' => count($branches) === count($user->branchIds)
                 ? 'all '.count($branches).' branches this person may see'
                 : collect($branches)->map(fn ($id) => ($user->branchNames[$id] ?? "#{$id}")." ({$id})")->implode(', '),

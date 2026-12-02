@@ -37,17 +37,6 @@ class SalesInsightService
     /** Booked but not delivered yet: Pending, Processing, Ready, Dispatch, Rider assigned, Picked up. */
     public const OPEN = '(r.status IN (1, 2, 3, 6, 9, 10) AND r.void_receipt = 0)';
 
-    /**
-     * Every order except void, cancelled, held and returns: for businesses whose orders stay
-     * Pending although sold and paid (ALL BURGER CUISINE, 2026-12-01: 2,236 paid Pending orders).
-     */
-    public const BOOKED = '(r.status IN (1, 2, 3, 4, 6, 9, 10) AND r.void_receipt = 0)';
-
-    public const RULES = ['auto', 'delivered', 'booked'];
-
-    /** @var array<int, int> branch => company */
-    private static array $companyOf = [];
-
     /** Grouping expressions over the scope (k.bdate = business date on the chosen basis). */
     private const GROUPS = [
         'all' => "'all'",
@@ -74,10 +63,8 @@ class SalesInsightService
      */
     public function totals(array $branches, string $from, string $to, string $basis, string $group = 'all'): array
     {
-        $sale = $this->sale($branches);
-
-        return $this->cached(__FUNCTION__, [...func_get_args(), $sale], function () use ($branches, $from, $to, $basis, $group, $sale) {
-            [$scope, $bindings] = $this->scope($branches, $from, $to, $basis, '('.$sale.' OR '.self::WEB_RETURN.')');
+        return $this->cached(__FUNCTION__, func_get_args(), function () use ($branches, $from, $to, $basis, $group) {
+            [$scope, $bindings] = $this->scope($branches, $from, $to, $basis, '('.self::SALE.' OR '.self::WEB_RETURN.')');
             $by = self::GROUPS[$group];
 
             $rows = $this->select("
@@ -154,10 +141,8 @@ class SalesInsightService
      */
     public function counts(array $branches, string $from, string $to, string $basis, string $kind, string $group = 'all'): array
     {
-        $status = $kind === 'void' ? self::VOID : $this->open($branches);
-
-        return $this->cached(__FUNCTION__, [...func_get_args(), $status], function () use ($branches, $from, $to, $basis, $group, $status) {
-            [$scope, $bindings] = $this->scope($branches, $from, $to, $basis, $status);
+        return $this->cached(__FUNCTION__, func_get_args(), function () use ($branches, $from, $to, $basis, $kind, $group) {
+            [$scope, $bindings] = $this->scope($branches, $from, $to, $basis, $kind === 'void' ? self::VOID : self::OPEN);
             $by = self::GROUPS[$group];
 
             return collect($this->select("SELECT {$by} AS grp, COUNT(*) AS receipts, COALESCE(SUM(r.total_amount + 0), 0) AS amount
@@ -196,10 +181,8 @@ class SalesInsightService
      */
     public function items(array $branches, string $from, string $to, string $basis, string $group = 'product', array $filters = []): array
     {
-        $sale = $this->sale($branches);
-
-        return $this->cached(__FUNCTION__, [...func_get_args(), $sale], function () use ($branches, $from, $to, $basis, $group, $filters, $sale) {
-            [$scope, $bindings] = $this->scope($branches, $from, $to, $basis, '('.$sale.' OR '.self::WEB_RETURN.')');
+        return $this->cached(__FUNCTION__, func_get_args(), function () use ($branches, $from, $to, $basis, $group, $filters) {
+            [$scope, $bindings] = $this->scope($branches, $from, $to, $basis, '('.self::SALE.' OR '.self::WEB_RETURN.')');
 
             [$key, $name, $extra] = match ($group) {
                 'department' => ['g.department_id', 'MAX(dp.department_name)', 'NULL'],
@@ -223,7 +206,7 @@ class SalesInsightService
                 SELECT {$key} AS id, {$name} AS name, MAX(g.item_code) AS code, {$extra} AS department,
                     SUM(CASE WHEN r.status = 14 THEN -(d.total_qty + 0) ELSE d.total_qty + 0 END) AS qty,
                     SUM(CASE WHEN r.status = 14 THEN -(d.total_amount + 0) ELSE d.total_amount + 0 END) AS amount,
-                    COUNT(DISTINCT CASE WHEN r.status <> 14 THEN r.id END) AS receipts
+                    COUNT(DISTINCT CASE WHEN r.status = 4 THEN r.id END) AS receipts
                 FROM ({$scope}) k
                 JOIN sales_receipts r ON r.id = k.id
                 JOIN sales_receipt_details d ON d.receipt_id = r.id
@@ -266,69 +249,6 @@ class SalesInsightService
             'weekday' => ['1' => 'Sunday', '2' => 'Monday', '3' => 'Tuesday', '4' => 'Wednesday', '5' => 'Thursday', '6' => 'Friday', '7' => 'Saturday'],
             default => [],
         };
-    }
-
-    /** Which receipts count as sales for these branches' company. */
-    public function sale(array $branches): string
-    {
-        return $this->rule($branches) === 'booked' ? self::BOOKED : self::SALE;
-    }
-
-    /** Booked-but-not-delivered receipts; none when every booked order already counts as a sale. */
-    public function open(array $branches): string
-    {
-        return $this->rule($branches) === 'booked' ? '(1 = 0)' : self::OPEN;
-    }
-
-    /** delivered | booked, for the company of these branches. */
-    public function rule(array $branches): string
-    {
-        $branch = (int) ($branches[0] ?? 0);
-        $company = self::$companyOf[$branch] ??= (int) DB::table('branch')->where('branch_id', $branch)->value('company_id');
-
-        return $this->ruleForCompany($company);
-    }
-
-    /** The company's setting, or, on auto, what its orders show (see detectRule). */
-    public function ruleForCompany(int $companyId): string
-    {
-        $chosen = 'auto';
-
-        try {
-            $chosen = (string) (DB::table('ai_assistant_settings')->where('company_id', $companyId)->value('sale_rule') ?? 'auto');
-        } catch (\Throwable) {
-            // column not there yet (migration pending): auto
-        }
-
-        if (in_array($chosen, ['delivered', 'booked'], true)) {
-            return $chosen;
-        }
-
-        return Cache::remember("ai-sale-rule:{$companyId}", 86400, fn () => $this->detectRule($companyId)['rule']);
-    }
-
-    /**
-     * Auto: when nearly all orders still open (not Delivered) in the last 60 days are paid in full,
-     * the business simply never marks orders delivered, and they are sales; otherwise (laundry,
-     * delivery on credit) only delivered orders are.
-     *
-     * @return array{rule: string, open: int, paid: int}
-     */
-    public function detectRule(int $companyId): array
-    {
-        $branches = DB::table('branch')->where('company_id', $companyId)->pluck('branch_id')->all();
-        $in = self::ids(array_map('intval', $branches));
-        $row = $this->select("
-            SELECT COUNT(*) AS open, SUM(COALESCE(g.receive_amount + 0, 0) >= (r.total_amount + 0) - 1) AS paid
-            FROM sales_receipts r
-            LEFT JOIN sales_account_general g
-                ON g.account_id = (SELECT MAX(g2.account_id) FROM sales_account_general g2 WHERE g2.receipt_id = r.id)
-            WHERE r.branch IN ({$in}) AND r.date >= ? AND r.date LIKE '____-__-__' AND ".self::OPEN, [now('Asia/Karachi')->subDays(60)->toDateString()])[0];
-
-        $open = (int) $row->open;
-        $paid = (int) $row->paid;
-
-        return ['rule' => $open >= 20 && $paid >= 0.8 * $open ? 'booked' : 'delivered', 'open' => $open, 'paid' => $paid];
     }
 
     /**
