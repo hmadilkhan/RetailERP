@@ -521,6 +521,19 @@ $server->register(
     'urn:server#addSales_hold_unholdServer'
 );                   // description
 
+// GET HOLD ORDERS (receipt + items + account general + sub details) //
+$server->register(
+    'getHoldOrders',
+    array(
+        'branch' => 'xsd:int',
+        'terminal' => 'xsd:int',
+        'receipt_id' => 'xsd:int',
+    ),   // parameter
+    array('return' => 'xsd:string'),     // output
+    'urn:server',                        // namespace
+    'urn:server#getHoldOrdersServer'
+);                   // description
+
 //Getting Receipt General Details for Sales Return
 $server->register(
     'getReceiptGeneralByReceiptNo',

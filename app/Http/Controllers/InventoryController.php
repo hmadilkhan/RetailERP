@@ -1787,6 +1787,11 @@ class InventoryController extends Controller
     //Upload CSV FILE CODE
     public function uploadInventory(Request $request, inventory $inventory)
     {
+        // New products go through the verify-then-confirm import panel; only "Update retail price" keeps the old path below.
+        if (!isset($request->update)) {
+            return app(InventoryImportController::class)->verify($request);
+        }
+
         $rules = [
             'file' => 'required',
         ];

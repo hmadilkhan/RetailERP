@@ -1192,6 +1192,87 @@ function addSales_hold_unhold($receipt, $floorid, $tableno, $gop, $hold_dt, $unh
 }
 
 
+// echo getHoldOrders(10,0,0);
+// HOLD ORDERS WITH RECEIPT, ITEMS, ACCOUNT GENERAL AND SUB DETAILS //
+// branch zaroori; terminal 0 = branch ke saare terminals; receipt_id 0 = saare hold orders
+function getHoldOrders($branch, $terminal, $receipt_id)
+{
+    $branch = (int) $branch;
+    $terminal = (int) $terminal;
+    $receipt_id = (int) $receipt_id;
+
+    if ($branch <= 0) {
+        return 0;
+    }
+
+    $where = "h.hold_status = 1 AND r.branch = $branch";
+    if ($terminal > 0) {
+        $where .= " AND r.terminal_id = $terminal";
+    }
+    if ($receipt_id > 0) {
+        $where .= " AND h.receipt_id = $receipt_id";
+    }
+
+    // Header: hold + receipt + user / sales person / customer + account general + sub details (ek receipt ki ek row)
+    $orders = $GLOBALS['crud']->runQuery("SELECT
+            h.id AS hold_id, h.receipt_id, h.floor_id, f.floor_name, h.table_no, h.gop,
+            h.hold_datetime, h.unhold_datetime, h.hold_status,
+            r.receipt_no, r.opening_id, r.order_mode_id, om.order_mode, r.payment_id, pm.payment_mode,
+            r.customer_id, c.name AS customer_name, c.mobile AS customer_mobile,
+            r.userid AS user_id, u.fullname AS user_name,
+            r.sales_person_id, sp.fullname AS sales_person_name,
+            r.actual_amount, r.total_amount, r.total_item_qty, r.status, r.branch, r.terminal_id,
+            r.date, r.time, r.delivery_date, r.due_date, r.bill_print_name, r.delivery_charges,
+            g.account_id, g.receive_amount, g.amount_paid_back, g.total_amount AS account_total_amount,
+            g.balance_amount, g.status AS account_status,
+            s.id AS subdetail_id, s.discount_amount, s.discount_percentage, s.discount_code, s.coupon, s.promo_code,
+            s.sales_tax_amount, s.service_tax_amount, s.credit_card_transaction,
+            s.delivery_charges AS sub_delivery_charges, s.delivery_charges_amount, s.bank_discount_id, s.srb
+        FROM sales_table_hold_unhold h
+        INNER JOIN sales_receipts r ON r.id = h.receipt_id
+        LEFT JOIN floors f ON f.floor_id = h.floor_id
+        LEFT JOIN sales_order_mode om ON om.order_mode_id = r.order_mode_id
+        LEFT JOIN sales_payment pm ON pm.payment_id = r.payment_id
+        LEFT JOIN customers c ON c.id = r.customer_id
+        LEFT JOIN user_details u ON u.id = r.userid
+        LEFT JOIN user_details sp ON sp.id = r.sales_person_id
+        LEFT JOIN sales_account_general g ON g.account_id = (SELECT MAX(g2.account_id) FROM sales_account_general g2 WHERE g2.receipt_id = h.receipt_id)
+        LEFT JOIN sales_account_subdetails s ON s.id = (SELECT MAX(s2.id) FROM sales_account_subdetails s2 WHERE s2.receipt_id = h.receipt_id)
+        WHERE $where
+        ORDER BY h.hold_datetime, h.id");
+
+    if (empty($orders)) {
+        return 0;
+    }
+
+    // Items: saare receipts ki ek query, product name inventory se (na mile to sale wala item_name)
+    $receiptIds = implode(',', array_map('intval', array_unique(array_column($orders, 'receipt_id'))));
+    $items = $GLOBALS['crud']->runQuery("SELECT d.*, COALESCE(i.product_name, d.item_name) AS product_name, i.item_code AS product_code
+        FROM sales_receipt_details d
+        LEFT JOIN inventory_general i ON i.id = d.item_code
+        WHERE d.receipt_id IN ($receiptIds)
+        ORDER BY d.receipt_id, d.receipt_detail_id");
+
+    // PDO FETCH_BOTH ki numeric keys hata kar sirf naam wali
+    $assoc = function ($row) {
+        return array_filter($row, 'is_string', ARRAY_FILTER_USE_KEY);
+    };
+
+    $itemsByReceipt = array();
+    foreach ((array) $items as $item) {
+        $itemsByReceipt[$item['receipt_id']][] = $assoc($item);
+    }
+
+    $response = array();
+    foreach ($orders as $order) {
+        $order = $assoc($order);
+        $order['items'] = isset($itemsByReceipt[$order['receipt_id']]) ? $itemsByReceipt[$order['receipt_id']] : array();
+        $response[] = $order;
+    }
+
+    return json_encode($response);
+}
+
 // DELETE SALES DETAILS ITEMS  //
 function delete_sales_details_items($id)
 {

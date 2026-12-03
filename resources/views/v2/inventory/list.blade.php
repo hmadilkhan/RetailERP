@@ -45,7 +45,7 @@
                 <div class="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
                     <div>
                         <h2 class="text-base font-bold text-erp-ink">Import and Export</h2>
-                        <p class="mt-1 text-sm text-erp-mute">Upload inventory CSV files or export the current price sheet.</p>
+                        <p class="mt-1 text-sm text-erp-mute">Upload inventory CSV / Excel files (checked before anything is saved) or export the current price sheet.</p>
                     </div>
                     <div class="flex flex-wrap gap-2">
                         <a href="{{ url('get-sample-csv') }}" class="rounded-lg border border-erp-line px-4 py-2 text-sm font-bold text-erp-text transition hover:border-erp hover:text-erp-dark">Download Sample</a>
