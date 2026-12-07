@@ -32,7 +32,7 @@
                                 <a href="{{url('sales-return',$value->foreign_id)}}" class="p-r-10 f-18 text-info" data-toggle="tooltip" data-placement="top" title="" data-original-title="Edit">  <i class="icofont icofont icofont-printer text-success"></i>
                                 </a>
                             @elseif(preg_match('/Sales/', $value->narration))
-                                <a href="{{url('print',Custom_Helper::getReceiptID($value->foreign_id))}}" class="p-r-10 f-18 text-info" data-toggle="tooltip" data-placement="top" title="" data-original-title="Edit">  <i class="icofont icofont icofont-printer text-success"></i>
+                                <a href="{{url('print',$value->foreign_id)}}" class="p-r-10 f-18 text-info" data-toggle="tooltip" data-placement="top" title="" data-original-title="Edit">  <i class="icofont icofont icofont-printer text-success"></i>
                                 </a>
                             @elseif(preg_match('/Stock Opening/', $value->narration))
 

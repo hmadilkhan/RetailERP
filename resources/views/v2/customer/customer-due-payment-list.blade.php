@@ -176,7 +176,7 @@
                     },
                     {
                         render: function (data, type, full) {
-                            return '<div class="flex justify-center gap-2"><a href="{{ url('print') }}/' + full.receipt_no + '" class="font-bold text-erp-dark">Print</a><button type="button" onclick="showPaymentHistory(' + full.Order + ')" class="font-bold text-sky-700">History</button></div>';
+                            return '<div class="flex justify-center gap-2"><a href="{{ url('print') }}/' + full.Order + '" class="font-bold text-erp-dark">Print</a><button type="button" onclick="showPaymentHistory(' + full.Order + ')" class="font-bold text-sky-700">History</button></div>';
                         }
                     }
                 ]

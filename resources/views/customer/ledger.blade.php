@@ -185,7 +185,7 @@
                             <td class="{{ $total_amount > $credit ?'text-danger':'text-success'}}">{{number_format(($receipt_balance),2)}}</td>
                             <td>
                                 @if($value->receipt_no != 0)
-                                <a href="{{url('print',$value->receipt_no)}}" class="text-success p-r-10 f-18" data-toggle="tooltip" data-placement="top" title="" data-original-title="View"><i class="icofont icofont-printer"></i></a>
+                                <a href="{{url('print',$value->receipt_id)}}" class="text-success p-r-10 f-18" data-toggle="tooltip" data-placement="top" title="" data-original-title="View"><i class="icofont icofont-printer"></i></a>
                                 @else
 
                                 <a href="javascript:void(0)" class="text-primary" onclick="showEditManualPayment('{{$value->cust_id}}','{{$value->cust_account_id}}','{{$value->debit}}','{{$value->credit}}','{{$value->narration}}')" data-toggle="tooltip" data-placement="top" title="" data-original-title="Edit"><i class="icofont icofont-pen"></i></a>

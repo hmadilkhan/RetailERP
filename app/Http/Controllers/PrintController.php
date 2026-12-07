@@ -275,7 +275,10 @@ class PrintController extends Controller
     {
         $itemQty = 0;
         $tQty = 0;
-        $general = $order->getReceiptGeneral($request->receipt);
+        $resolved = \App\Services\ReceiptLookup::find($request->receipt);
+        abort_if(!$resolved, 404, 'Receipt not found');
+        $general = $order->getReceiptGeneral($resolved->id);
+        abort_if(empty($general), 404, 'Receipt not found');
         $company = $vendor->getCompanyByBranch($general[0]->branchId);//$general[0]->branchId
         $branch = $vendor->getBranch($general[0]->branchId);
         $details = $order->orderItemsForPrint($general[0]->receiptID);
@@ -1020,11 +1023,12 @@ class PrintController extends Controller
 
     public function indexMpdf(Request $request, Vendor $vendor, order $order, Customer $customer)
     {
-        $request->receipt = str_replace("{{1}}", "", $request->receipt);
-        $orderId = ModelsOrder::where("receipt_no", $request->receipt)->orWhere("id", $request->receipt)->first();
+        $orderId = \App\Services\ReceiptLookup::find($request->receipt);
+        abort_if(!$orderId, 404, 'Receipt not found');
         $itemQty = 0;
         $tQty = 0;
         $general = $order->getReceiptGeneral($orderId->id);
+        abort_if(empty($general), 404, 'Receipt not found');
         $company = $vendor->getCompanyByBranch($general[0]->branchId);
         $branch = $vendor->getBranch($general[0]->branchId);
         $details = $order->orderItemsForPrint($general[0]->receiptID);

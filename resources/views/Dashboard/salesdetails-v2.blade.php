@@ -224,7 +224,7 @@
                                     <td class="px-5 py-3 text-erp-text">{{ $value->date }}</td>
                                     <td class="px-5 py-3 text-erp-text">{{ date('h:i a', strtotime($value->time)) }}</td>
                                     <td class="px-5 py-3">
-                                        <a href="{{ url('print', $value->receipt_no) }}" class="inline-flex h-9 items-center rounded-lg border border-erp-line px-3 text-xs font-bold text-erp-text transition hover:border-erp hover:text-erp-dark">Print</a>
+                                        <a href="{{ url('print', $value->id) }}" class="inline-flex h-9 items-center rounded-lg border border-erp-line px-3 text-xs font-bold text-erp-text transition hover:border-erp hover:text-erp-dark">Print</a>
                                     </td>
                                 </tr>
                             @endforeach

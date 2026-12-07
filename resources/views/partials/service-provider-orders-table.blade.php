@@ -68,7 +68,7 @@
 						</select>
 					</td>
 					<td class='action-icon'>
-						<i onclick="showReceipt('{{$value->serviceprovidersorders->receipt_no}}')" class='icofont icofont icofont-printer text-success' data-toggle='tooltip' data-placement='top' title='' data-original-title='Print Receipt'></i>
+						<i onclick="showReceipt('{{$value->serviceprovidersorders->id}}')" class='icofont icofont icofont-printer text-success' data-toggle='tooltip' data-placement='top' title='' data-original-title='Print Receipt'></i>
 					</td>
 
 				</tr>

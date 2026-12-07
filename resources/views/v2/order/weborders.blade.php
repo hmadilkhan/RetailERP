@@ -181,7 +181,7 @@
                                 <td class="px-5 py-3 text-right">
                                     <div class="flex justify-end items-center gap-3">
                                         <a href="{{ route('getWebsiteSaleReceiptDetails', $value->url_orderid) }}" class="font-bold {{ $value->isSeen == 1 ? 'text-erp-text' : 'text-erp-dark' }} hover:text-erp">View</a>
-                                        <button type="button" onclick="showReceipt('{{ $value->receipt_no }}')" class="font-bold text-emerald-600 hover:text-emerald-700">Print</button>
+                                        <button type="button" onclick="showReceipt('{{ $value->id }}')" class="font-bold text-emerald-600 hover:text-emerald-700">Print</button>
                                     </div>
                                 </td>
                             </tr>
@@ -399,7 +399,7 @@
                             <td class="px-5 py-3 text-right">
                                 <div class="flex justify-end items-center gap-3">
                                     <a href="${location.origin}/sales/website-order-detail/${order.url_orderid}" class="font-bold text-erp-dark hover:text-erp">View</a>
-                                    <button type="button" onclick="showReceipt('${order.receipt_no}')" class="font-bold text-emerald-600 hover:text-emerald-700">Print</button>
+                                    <button type="button" onclick="showReceipt('${order.id}')" class="font-bold text-emerald-600 hover:text-emerald-700">Print</button>
                                 </div>
                             </td>
                         `;

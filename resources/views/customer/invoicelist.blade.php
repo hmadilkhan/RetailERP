@@ -48,7 +48,7 @@
 {{--                                                <td>{{$value->date}}</td>--}}
                                                 <td>{{number_format($value->total_amount,0)}}</td>
                                                 <td>
-                                                    <a  onclick="getBill('{{$value->receipt_no}}')" class="text-success p-r-10 f-18" data-toggle="tooltip" data-placement="top" title="" data-original-title="View"><i class="icofont icofont-print"></i></a>
+                                                    <a  onclick="getBill('{{$value->id}}')" class="text-success p-r-10 f-18" data-toggle="tooltip" data-placement="top" title="" data-original-title="View"><i class="icofont icofont-print"></i></a>
                                                 </td>
                                             </tr>
                                         @endforeach

@@ -175,7 +175,7 @@
                         <td>{{$order->payment_mode}}</td>
                         <td>{{$order->total_amount}}</td>
                         <td>
-                        <i onclick='showReceipt("{{$order->receipt_no}}")' class='icofont icofont icofont-printer text-success' data-toggle='tooltip' data-placement='top' title='' data-original-title='Delete'></i>
+                        <i onclick='showReceipt("{{$order->id}}")' class='icofont icofont icofont-printer text-success' data-toggle='tooltip' data-placement='top' title='' data-original-title='Delete'></i>
                         </td>
                     </tr>
                 @endforeach
@@ -408,7 +408,7 @@ trf_details(page);
                             )+
                             "<td>"+parseInt(value.total_amount).toLocaleString()+"</td>" +
                             "<td class='action-icon'>"+
-                            "&nbsp;<i onclick='showReceipt(\""+ value.receipt_no+"\")' class='icofont icofont icofont-printer text-success' data-toggle='tooltip' data-placement='top' title='' data-original-title='Delete'></i>"+
+                            "&nbsp;<i onclick='showReceipt(\""+ value.id+"\")' class='icofont icofont icofont-printer text-success' data-toggle='tooltip' data-placement='top' title='' data-original-title='Delete'></i>"+
 							"&nbsp;<i onclick='assignToServiceProviderModal(\""+ value.id+"\")' class='icofont icofont icofont-business-man #3A6EFF' data-toggle='tooltip' data-placement='top' title='' data-original-title='Assign To Service Provider'></i>"+
                             "</td>" +
                             "</tr>"
@@ -515,7 +515,7 @@ trf_details(page);
                           )+
                           "<td>"+parseInt(value.total_amount).toLocaleString()+"</td>" +
                           "<td class='action-icon'>"+
-                          "&nbsp;<i onclick='showReceipt(\""+ value.receipt_no+"\")' class='icofont icofont icofont-printer text-success' data-toggle='tooltip' data-placement='top' title='' data-original-title='Delete'></i>"+
+                          "&nbsp;<i onclick='showReceipt(\""+ value.id+"\")' class='icofont icofont icofont-printer text-success' data-toggle='tooltip' data-placement='top' title='' data-original-title='Delete'></i>"+
 						  "&nbsp;<i onclick='assignToServiceProviderModal(\""+ value.id+"\")' class='icofont icofont icofont-business-man #3A6EFF' data-toggle='tooltip' data-placement='top' title='' data-original-title='Assign To Service Provider'></i>"+
                           "</td>" +
                           "</tr>"

@@ -237,25 +237,25 @@ WHERE cust_id = a.id  AND receipt_no != 0 ) as balance, a.id, a.image,d.branch_n
 
     public function LedgerDetailsShow($id)
     {
-        $result = DB::select("SELECT payment_mode,cust_id,a.cust_account_id,b.name,a.total_amount,a.debit,a.credit,a.balance,a.created_at,c.receipt_no,a.received, a.narration FROM customer_account a
+        $result = DB::select("SELECT payment_mode,cust_id,a.cust_account_id,b.name,a.total_amount,a.debit,a.credit,a.balance,a.created_at,c.receipt_no,a.received, a.narration, c.id as receipt_id FROM customer_account a
             INNER JOIN customers b on b.id = a.cust_id
             LEFT JOIN sales_receipts c on c.id = a.receipt_no
             LEFT JOIN `sales_payment` ON sales_payment.`payment_id` = c.`payment_id` 
             where b.slug = '" . $id . "'
             UNION
-            SELECT '',a.id as cust_id,'','',0,0, amount as credit,0,b.timestamp,c.receipt_no,'','Sales Return'  FROM  customers a INNER JOIN sales_receipts c  ON c.customer_id = a.id INNER JOIN `sales_return` b  ON b.receipt_id = c.id  WHERE a.slug = '" . $id . "' ");
+            SELECT '',a.id as cust_id,'','',0,0, amount as credit,0,b.timestamp,c.receipt_no,'','Sales Return', c.id as receipt_id  FROM  customers a INNER JOIN sales_receipts c  ON c.customer_id = a.id INNER JOIN `sales_return` b  ON b.receipt_id = c.id  WHERE a.slug = '" . $id . "' ");
         return $result;
     }
 
     public function LedgerDetailsShowInOrderDetails($custId, $receiptId)
     {
-        $result = DB::select("SELECT payment_mode,cust_id,a.cust_account_id,b.name,a.total_amount,a.debit,a.credit,a.balance,a.created_at,c.receipt_no,a.received, a.narration FROM customer_account a
+        $result = DB::select("SELECT payment_mode,cust_id,a.cust_account_id,b.name,a.total_amount,a.debit,a.credit,a.balance,a.created_at,c.receipt_no,a.received, a.narration, c.id as receipt_id FROM customer_account a
             INNER JOIN customers b on b.id = a.cust_id
             LEFT JOIN sales_receipts c on c.id = a.receipt_no
             LEFT JOIN `sales_payment` ON sales_payment.`payment_id` = a.payment_mode_id  
             where b.id = ? and c.id = ?
             UNION
-            SELECT '',a.id as cust_id,'','',0,0, amount as credit,0,b.timestamp,c.receipt_no,'','Sales Return'  FROM  customers a INNER JOIN sales_receipts c  ON c.customer_id = a.id INNER JOIN `sales_return` b  ON b.receipt_id = c.id  WHERE a.id = ?", [$custId, $receiptId, $custId]);
+            SELECT '',a.id as cust_id,'','',0,0, amount as credit,0,b.timestamp,c.receipt_no,'','Sales Return', c.id as receipt_id  FROM  customers a INNER JOIN sales_receipts c  ON c.customer_id = a.id INNER JOIN `sales_return` b  ON b.receipt_id = c.id  WHERE a.id = ?", [$custId, $receiptId, $custId]);
         return $result;
     }
 

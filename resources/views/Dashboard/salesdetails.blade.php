@@ -219,7 +219,7 @@
             						<td>{{$value->date}}</td>
             						<td>{{date("h:i a",strtotime($value->time))}}</td>
                                     <td>
-                                        <a href="{{url('print',$value->receipt_no)}}" class='icofont icofont icofont-printer text-success' data-toggle='tooltip' data-placement='top' title='' data-original-title='Print'></a>
+                                        <a href="{{url('print',$value->id)}}" class='icofont icofont icofont-printer text-success' data-toggle='tooltip' data-placement='top' title='' data-original-title='Print'></a>
                                     </td>
             					</tr>
             				@endforeach

@@ -229,7 +229,7 @@
         "render": function (data, type, full, meta)
         { 
           var html = '';
-          html += '<a  href="{{url('print')}}/'+full.receipt_no+'" class="text-success p-r-10 f-18" data-toggle="tooltip" data-placement="top" title="" data-original-title="View"><i class="icofont icofont-print"></i></a>';
+          html += '<a  href="{{url('print')}}/'+full.Order+'" class="text-success p-r-10 f-18" data-toggle="tooltip" data-placement="top" title="" data-original-title="View"><i class="icofont icofont-print"></i></a>';
            html += '<a  onclick="showPaymentHistory('+full.Order+')" class="text-primary p-r-10 f-18" data-toggle="tooltip" data-placement="top" title="" data-original-title="View"><i class="icofont icofont-eye-alt"></i></a>';
           return html;
         }

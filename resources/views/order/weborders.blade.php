@@ -189,7 +189,7 @@
                                         
                                        <!--<i onclick='getBill("{{--$value->id--}}","{{--$value->receipt_no--}}","{{--$value->date--}}","{{--$value->name--}}","{{--$value->mobile--}}","{{--$value->order_mode--}}","{{--$value->order_status_name--}}","{{--$value->total_amount--}}","{{--$value->receive_amount--}}","{{--$value->payment_mode--}}","{{--$value->address--}}")' class='icofont icofont-eye-alt text-info' data-toggle='tooltip' data-placement='top' title='' data-original-title='View'></i>-->
                                         <!--&nbsp;-->
-                                        &nbsp;<i onclick="showReceipt('{{$value->receipt_no}}')" class='icofont icofont icofont-printer text-success' data-toggle='tooltip' data-placement='top' title='' data-original-title='Print Receipt'></i>
+                                        &nbsp;<i onclick="showReceipt('{{$value->id}}')" class='icofont icofont icofont-printer text-success' data-toggle='tooltip' data-placement='top' title='' data-original-title='Print Receipt'></i>
                                     </td>
 
                                 </tr>
@@ -566,7 +566,7 @@
                                 "<td class='action-icon'>"+
                                 (result[count].order_mode == "Take Away" ? '' : "<i onclick='ordermove("+result[count].id+")' class='icofont icofont-location-arrow text-warning' data-toggle='tooltip' data-placement='top' title='' data-original-title='Edit'></i>")+
                                 "&nbsp;"+"<i onclick='getBill("+result[count].id+",\""+ result[count].receipt_no+"\",\""+result[count].date+"\",\""+result[count].name+"\",\""+result[count].mobile+"\",\""+result[count].order_mode+"\",\""+result[count].order_status_name+"\","+result[count].total_amount+","+(result[count].receive_amount == "" ? 0 : result[count].receive_amount) +",\""+result[count].payment_mode+"\",\""+result[count].address+"\")' class='icofont icofont-eye-alt text-info' data-toggle='tooltip' data-placement='top' title='' data-original-title='View'></i>&nbsp;<i onclick='trf_delete("+result[count].id+")' class='icofont icofont-ui-delete text-danger' data-toggle='tooltip' data-placement='top' title='' data-original-title='Delete'></i>"+
-                                "&nbsp;<i onclick='showReceipt(\""+ result[count].receipt_no+"\")' class='icofont icofont icofont-printer text-success' data-toggle='tooltip' data-placement='top' title='' data-original-title='Print Receipt'></i>"+
+                                "&nbsp;<i onclick='showReceipt(\""+ result[count].id+"\")' class='icofont icofont icofont-printer text-success' data-toggle='tooltip' data-placement='top' title='' data-original-title='Print Receipt'></i>"+
                                 "</td>" +
                                 "</tr>"
                             );
@@ -868,7 +868,7 @@
                                         '<input type="hidden" name="deliveryAreaName'+orderLists[i].id+'" value="'+orderLists[i].delivery_area_name+'">'+
                                         '<input type="hidden" name="deliveryType'+orderLists[i].id+'" value="'+orderLists[i].delivery_type+'">'+
                                         '<a href="'+location.origin+'/sales/website-order-detail/'+orderLists[i].url_orderid+'" class="m-r-1"><i class="icofont icofont-eye-alt"  data-toggle="tooltip" data-placement="top" title="" data-original-title="View"></i></a>'+
-                                        '<i onclick="showReceipt(\''+orderLists[i].receipt_no+'\')" class="icofont icofont icofont-printer text-success" data-toggle="tooltip" data-placement="top" title="" data-original-title="Print Receipt"></i>'
+                                        '<i onclick="showReceipt(\''+orderLists[i].id+'\')" class="icofont icofont icofont-printer text-success" data-toggle="tooltip" data-placement="top" title="" data-original-title="Print Receipt"></i>'
                                     +'</td></tr>');
                                        
                                        $("#status"+orderLists[i].id).attr("onchange","statusChange('status"+orderLists[i].id+"','"+orderLists[i].id+"','"+orderLists[i].receipt_no+"')");

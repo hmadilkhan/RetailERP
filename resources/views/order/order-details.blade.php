@@ -315,7 +315,7 @@
                                                 <td class="px-4 py-3 text-right font-bold {{ $total_amount > $credit ? 'text-rose-700' : 'text-emerald-700' }}">{{ number_format($receipt_balance, 2) }}</td>
                                                 <td class="px-4 py-3 text-center">
                                                     @if ($value->receipt_no != 0)
-                                                        <a href="{{ url('print', $value->receipt_no) }}" title="Print"
+                                                        <a href="{{ url('print', $value->receipt_id) }}" title="Print"
                                                             class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-emerald-700 hover:bg-emerald-50"><i class="icofont icofont-printer"></i></a>
                                                     @else
                                                         <a href="javascript:void(0)" title="Edit"

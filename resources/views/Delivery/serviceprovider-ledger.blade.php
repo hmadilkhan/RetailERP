@@ -143,7 +143,7 @@
            <td >
 				<i href="javascript:void(0)" class="icofont icofont-ui-edit text-info" onclick="return serviceProviderNarration('{{$value->ladger_id}}','{{$value->narration}}')" data-toggle='tooltip' data-placement='top' title='' data-original-title='Edit Narration'></i>
 				<i href="javascript:void(0)" class="icofont icofont-list text-warning" onclick="return showDetails('{{$value->delivery_person_name}}','{{$value->contact_no}}','{{$value->vehicle_no}}','{{$value->service_provider_order_no}}')" data-toggle='tooltip' data-placement='top' title='' data-original-title='Show Details'></i>
-				&nbsp;<i onclick='showReceipt("{{$value->receipt_no}}")' class='icofont icofont icofont-printer text-success' data-toggle='tooltip' data-placement='top' title='' data-original-title='Show Receipt'></i>
+				&nbsp;<i onclick='showReceipt("{{ $value->receipt_id ?: $value->receipt_no }}")' class='icofont icofont icofont-printer text-success' data-toggle='tooltip' data-placement='top' title='' data-original-title='Show Receipt'></i>
 		   </td>
          </tr>
          @endforeach

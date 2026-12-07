@@ -870,7 +870,12 @@ class OrderController extends Controller
     public function orderSeen(Request $request)
     {
         if ($request->receiptNo > 0) {
-            return DB::table("sales_receipts")->where("receipt_no", $request->receiptNo)->update(["isSeen" => 0, "is_notify" => 0]);
+            // id ya purana receipt_no — company-scoped (receipt_no kai companies me same hota hai)
+            $receipt = \App\Services\ReceiptLookup::find($request->receiptNo);
+            if (!$receipt) {
+                return 0;
+            }
+            return DB::table("sales_receipts")->where("id", $receipt->id)->update(["isSeen" => 0, "is_notify" => 0]);
         } else {
             return 0;
         }

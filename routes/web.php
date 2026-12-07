@@ -179,8 +179,9 @@ Route::post('/admin/logout', [AdminController::class, "logout"])->name('admin.lo
 /******************************* BARCODE PRINTING STARTS FROM HERE *******************************/
 Route::post('/printBarcode', [PrintController::class, 'printBarcode']);
 // Route::get('/print/{receipt}', [PrintController::class, 'index']);
-Route::get('/print/{receipt}', [PrintController::class, 'indexMpdf']);
-Route::get('/voucher/{receipt}', [PrintController::class, 'printVoucher']);
+// {receipt} = sales_receipts.id (naya) ya purana receipt_no (fallback) — PrintController::resolvePrintReceipt
+Route::get('/print/{receipt}', [PrintController::class, 'indexMpdf'])->middleware('auth');
+Route::get('/voucher/{receipt}', [PrintController::class, 'printVoucher'])->middleware('auth');
 Route::get('/try/{receipt}', [PrintController::class, 'try']);
 /******************************* 60 x 40 *******************************/
 Route::get('/6040single', [PrintController::class, 'labelPrintingsixtyforty']);

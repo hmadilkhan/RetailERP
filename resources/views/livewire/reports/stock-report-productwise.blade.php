@@ -88,7 +88,7 @@
                                             <i class="icofont icofont-printer text-success"></i>
                                         </a>
                                     @elseif(preg_match('/Sales/', $value->narration))
-                                        <a href="{{ url('print', Custom_Helper::getReceiptID($value->foreign_id)) }}"
+                                        <a href="{{ url('print', $value->foreign_id) }}"
                                             class="p-r-10 f-18 text-info" data-toggle="tooltip" data-placement="top"
                                             title="View">
                                             <i class="icofont icofont-printer text-success"></i>

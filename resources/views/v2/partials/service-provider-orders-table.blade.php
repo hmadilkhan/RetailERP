@@ -41,7 +41,7 @@
                         </select>
                     </td>
                     <td class="px-4 py-3 text-right">
-                        <button type="button" onclick="showReceipt('{{ $value->serviceprovidersorders->receipt_no }}')" class="font-bold text-erp-dark hover:text-erp">Print</button>
+                        <button type="button" onclick="showReceipt('{{ $value->serviceprovidersorders->id }}')" class="font-bold text-erp-dark hover:text-erp">Print</button>
                     </td>
                 </tr>
             @empty
