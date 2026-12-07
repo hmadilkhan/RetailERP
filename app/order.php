@@ -134,6 +134,7 @@ class order extends Model
 
 	public function getNewPOSOrdersQuery($request, $mode = "")
 	{
+		$this->defaultBranchTerminalToAll($request);
 		$fromDate = "";
 		$toDate = "";
 		if ($request->deli_from != "" && $request->deli_to != "") {
@@ -279,8 +280,24 @@ class order extends Model
 		return $results;
 	}
 
+	/**
+	 * Orders View: "Clear All" ke baad branch / terminal khaali aate hain -> pehle
+	 * `whereIn(terminal_id, null)` pe TypeError (500, table khaali) aur branch filter hi nahi lagta tha
+	 * (doosri company ke orders bhi). Khaali = "all" (allowedBranchIds ka scope).
+	 */
+	private function defaultBranchTerminalToAll($request)
+	{
+		if (empty($request->branch)) {
+			$request->merge(['branch' => ['all']]);
+		}
+		if (empty($request->terminal)) {
+			$request->merge(['terminal' => ['all']]);
+		}
+	}
+
 	public function getTotalAndSumofOrdersQuery($request)
 	{
+		$this->defaultBranchTerminalToAll($request);
 		$fromDate = "";
 		$toDate = "";
 		if ($request->deli_from != "" && $request->deli_to != "") {
