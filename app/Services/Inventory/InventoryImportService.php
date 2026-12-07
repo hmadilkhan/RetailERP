@@ -112,6 +112,9 @@ class InventoryImportService
                 $errors[] = 'Product Code is empty';
             } elseif (mb_strlen($code) > 200) {
                 $errors[] = 'Product Code is longer than 200 characters';
+            } elseif (preg_match('/^\d+(\.\d+)?E[+-]?\d+$/i', $code)) {
+                // Excel saves long barcodes in CSV as 8.96E+12: the real digits are lost
+                $errors[] = 'Product Code "' . $code . '" is in Excel short form (E+). In Excel set the column format to Number with 0 decimals and save again (if the code is already wrong in the sheet, type it again), or upload the .xlsx file instead';
             }
             if ($name === '') {
                 $errors[] = 'Product Name is empty';
