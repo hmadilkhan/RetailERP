@@ -167,6 +167,7 @@ return [
     'accounting_setup' => 'Accounting Setup',
     'ai_assistant_setup' => 'AI Assistant Setup',
     'ai_assistant_access' => 'AI Assistant Access',
+    'service_types' => 'Service Types',
     'chart_of_accounts' => 'Chart of Accounts',
     'fiscal_years' => 'Fiscal Years',
     'journal_entries' => 'Journal Entries',
