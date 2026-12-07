@@ -1013,6 +1013,8 @@ Route::middleware(['statusCheck'])->group(function () {
     Route::post('/bank-link-to-website', [BankController::class, 'link_website'])->name('bankLinkToWebsite');
     Route::post('/bank-unlink-to-website', [BankController::class, 'unlink_website'])->name('bankUnLinkToWebsite');
     Route::get('/view-accounts', [BankController::class, 'show']);
+    //Service Types (Normal / Urgent / Stain …) — POS order options, company-wise; roles 1 / 2 / 17
+    Route::get('/service-types', \App\Livewire\Sales\ServiceTypes::class)->name('service-types')->middleware('auth');
     //AI Sales Assistant (AI.1) — company on ho + Admin / Sub-Admin ya access diya gaya ho, warna 404
     Route::get('/ai-assistant/conversation', [\App\Http\Controllers\AiAssistantController::class, 'show'])->name('ai-assistant.show')->middleware('auth');
     Route::post('/ai-assistant/messages', [\App\Http\Controllers\AiAssistantController::class, 'send'])->name('ai-assistant.send')->middleware('auth');
