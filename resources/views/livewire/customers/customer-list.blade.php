@@ -1,315 +1,201 @@
-<div>
-    <div class="card">
-        <div class="card-header">
-            <h5 class="card-header-text">Upload Customer</h5>
-            <a href="{{ route('customer.create') }}" data-toggle="tooltip" data-placement="bottom" title=""
-                data-original-title="Create Customer"
-                class="btn btn-primary waves-effect waves-light f-right d-inline-block"> <i
-                    class="icofont icofont-plus m-r-5"></i> CREATE CUSTOMER</a>
+@section('page_title', 'Customer List')
+@section('page_subtitle', 'Search customers by branch, name, contact or membership, review balances and open ledgers.')
 
-            <button id="downloadsample" data-toggle="tooltip" data-placement="bottom" title=""
-                data-original-title="Download Sample"
-                class="btn btn-success waves-effect waves-light f-right d-inline-block m-r-10"> <i
-                    class="icofont icofont-plus m-r-5"></i> Download Sample</button>
+<div class="space-y-6">
+    @php
+        $inputClass = 'mt-2 h-10 w-full rounded-lg border-erp-line text-sm shadow-sm focus:border-erp focus:ring-erp';
+        $labelClass = 'text-xs font-bold uppercase tracking-[0.14em] text-erp-mute';
+    @endphp
 
-        </div>
-        <div class="card-block">
-            <div class="row col-md-12 ">
-                <form method='post' action='{{ url('uploadFile') }}' enctype='multipart/form-data'>
-                    {{ csrf_field() }}
-                    <div class="form-group{{ $errors->has('vdimg') ? 'has-danger' : '' }} ">
-                        <label for="vdimg" class="form-control-label">Select File </label>
-                        <br />
-                        <label for="vdimg" class="custom-file">
-                            <input type="file" name="file" id="vdimg" class="custom-file-input">
-                            <span class="custom-file-control"></span>
-                        </label>
-                        <input type='submit' class="btn btn-primary m-l-10 m-t-1" name='submit' value='Import'>
-                    </div>
-                </form>
+    {{-- Import --}}
+    <section class="rounded-lg border border-erp-line bg-white shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-erp-line px-5 py-4">
+            <div>
+                <h2 class="text-base font-bold text-erp-ink">Import Customers</h2>
+                <p class="mt-1 text-sm text-erp-mute">Upload a customer CSV or download the sample template.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+                <a href="https://sabsoft.com.pk/Retail/assets/samples/sample_customer.csv" download="sample_customer.csv"
+                    class="rounded-lg border border-erp-line bg-white px-4 py-2 text-sm font-bold text-erp-text transition hover:border-erp hover:text-erp-dark">Download Sample</a>
+                <a href="{{ route('customer.create') }}"
+                    class="rounded-lg border border-erp bg-erp px-4 py-2 text-sm font-bold text-white transition hover:bg-erp-dark">+ Create Customer</a>
             </div>
         </div>
-    </div>
-    <div class="card">
-        <div class="card-header">
-            <h5 class="card-header-text">Filter Customer</h5>
-        </div>
-        <div class="card-block">
-            <div class="row">
-                <div class="col-md-3 col-lg-3 col-sm-12 col-xl-3">
-                    <div class="form-group {{ $errors->has('branch') ? 'has-danger' : '' }}">
-                        <label class="form-control-label">Select Branch</label>
-                        <select name="branch" id="branch" class="form-control select2">
-                            <option value="">Select Branch</option>
-                            @if ($branches)
-                                @foreach ($branches as $branch)
-                                    <option value="{{ $branch->branch_id }}">{{ $branch->branch_name }}</option>
-                                @endforeach
-                            @endif
-                        </select>
-                        @if ($errors->has('branch'))
-                            <div class="form-control-feedback">Required field can not be blank.</div>
-                        @endif
-                    </div>
-                </div>
-                <div class="col-md-3 col-lg-3 col-sm-12 col-xl-3">
-                    <div class="form-group {{ $errors->has('branch') ? 'has-danger' : '' }}">
-                        <label class="form-control-label">Name</label>
-                        <input type="text" class="form-control" id="name" placeholder="Search Customer" />
-                        @if ($errors->has('branch'))
-                            <div class="form-control-feedback">Required field can not be blank.</div>
-                        @endif
-                    </div>
-                </div>
-                <div class="col-md-3 col-lg-3 col-sm-12 col-xl-3">
-                    <div class="form-group {{ $errors->has('branch') ? 'has-danger' : '' }}">
-                        <label class="form-control-label">Contact</label>
-                        <input type="text" class="form-control" id="contact" placeholder="Search Contact" />
-                        @if ($errors->has('branch'))
-                            <div class="form-control-feedback">Required field can not be blank.</div>
-                        @endif
-                    </div>
-                </div>
-                <div class="col-md-3 col-lg-3 col-sm-12 col-xl-3">
-                    <div class="form-group {{ $errors->has('branch') ? 'has-danger' : '' }}">
-                        <label class="form-control-label">Membership</label>
-                        <input type="text" class="form-control" id="membership" placeholder="Search Membership" />
-                        @if ($errors->has('branch'))
-                            <div class="form-control-feedback">Required field can not be blank.</div>
-                        @endif
-                    </div>
-                </div>
-                <div class="col-md-12">
-                    <button id="searchcustomer" data-toggle="tooltip" data-placement="bottom" title=""
-                        data-original-title="Search"
-                        class="btn btn-success waves-effect waves-light f-right d-inline-block m-r-10"> <i
-                            class="icofont icofont-plus m-r-5"></i> Search</button>
-                </div>
-            </div>
-        </div>
-    </div>
-    <div class="card">
-        <div class="card-header">
-            {{-- <h5 class="card-header-text">Customer List</h5> --}}
-            <div class="button-group m-l-1 f-right">
-                <a style="color:white;" id="btnPdf" target="_blank" href="{{ URL::to('customers-report-pdf') }}"
-                    class="btn btn-md btn-danger waves-effect waves-light f-right"><i
-                        class="icofont icofont-file-excel">
-                    </i>
-                    Export to PDF
-                </a>
-            </div>
-            <div class="button-group f-right">
-                @if (session('company_id') == 74)
-                    <a style="color:white;" href="{{ url('export-customers-merged-by-mobile') }}"
-                        class="btn btn-md btn-primary waves-effect waves-light f-right m-r-10"
-                        data-toggle="tooltip" data-placement="bottom" title=""
-                        data-original-title="Merge duplicate mobiles and list order branches">
-                        <i class="icofont icofont-download"></i>
-                        Download All Customers
-                    </a>
-                @endif
-                <button style="color:white;" id="btnExcel"
-                    class="btn btn-md btn-success waves-effect waves-light f-right"><i
-                        class="icofont icofont-file-excel">
-                    </i>
-                    Export to Excel
-                </button>
-            </div>
-            <div class="button-group f-left">
-                <div class="rkmd-checkbox checkbox-rotate">
-                    <label class="input-checkbox checkbox-primary">
-                        <input type="checkbox" id="statuscheckbox" class="f-left">
-                        <span class="checkbox"></span>
-                    </label>
-                    <div class="captions">{{ $checkboxText }}</div>
-                </div>
-            </div>
+        <form method="POST" action="{{ url('uploadFile') }}" enctype="multipart/form-data"
+            class="grid gap-4 px-5 py-5 md:grid-cols-[1fr_auto] md:items-end">
+            @csrf
+            <label class="block">
+                <span class="{{ $labelClass }}">Select File</span>
+                <input type="file" name="file"
+                    class="mt-2 block w-full rounded-lg border border-erp-line bg-white p-2 text-sm text-erp-text file:mr-4 file:rounded-lg file:border-0 file:bg-erp file:px-4 file:py-2 file:text-sm file:font-bold file:text-white">
+            </label>
+            <button type="submit"
+                class="rounded-lg border border-erp bg-erp px-5 py-2.5 text-sm font-bold text-white transition hover:bg-erp-dark">Import</button>
+        </form>
+    </section>
 
+    {{-- Filters --}}
+    <section class="rounded-lg border border-erp-line bg-white shadow-sm">
+        <div class="border-b border-erp-line px-5 py-4">
+            <h2 class="text-base font-bold text-erp-ink">Filter Customers</h2>
         </div>
-        <div class="card-block" wire:loading>
-            <div wire:loading.class="d-flex flex-column">
-                <div
-                    class='position-relative w-100 h-100 d-flex flex-column align-items-center bg-white justify-content-center'>
-                    <div class='spinner-border text-dark' role='status'>
-                        <span class='visually-hidden'>Loading...</span>
-                    </div>
-                </div>
+        <form wire:submit="applyFilter" class="p-5">
+            <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <label class="block">
+                    <span class="{{ $labelClass }}">Branch</span>
+                    <select wire:model="branch" class="{{ $inputClass }}">
+                        <option value="">{{ session('roleId') == 2 ? 'All Branches' : 'Select Branch' }}</option>
+                        @foreach ($branches ?? [] as $b)
+                            <option value="{{ $b->branch_id }}">{{ $b->branch_name }}</option>
+                        @endforeach
+                    </select>
+                </label>
+                <label class="block">
+                    <span class="{{ $labelClass }}">Name</span>
+                    <input type="text" wire:model="name" placeholder="Search customer" class="{{ $inputClass }}">
+                </label>
+                <label class="block">
+                    <span class="{{ $labelClass }}">Contact</span>
+                    <input type="text" wire:model="contact" placeholder="Exact mobile number" class="{{ $inputClass }}">
+                </label>
+                <label class="block">
+                    <span class="{{ $labelClass }}">Membership</span>
+                    <input type="text" wire:model="membership" placeholder="Membership card no" class="{{ $inputClass }}">
+                </label>
             </div>
-        </div>
-        <div class="card-block" wire:loading.remove>
-            <div class="row">
-                <div class="col-md-3">
-                    <select id="pageNo" class="form-control" wire:model="pageNo" style="width:50px;">
+            <div class="mt-4 flex justify-end gap-3">
+                <button type="button" wire:click="clearFilters"
+                    class="rounded-lg border border-erp-line px-5 py-2 text-sm font-bold text-erp-text transition hover:border-erp hover:text-erp-dark">Clear</button>
+                <button type="submit"
+                    class="rounded-lg border border-erp bg-erp px-6 py-2 text-sm font-bold text-white transition hover:bg-erp-dark">Search</button>
+            </div>
+        </form>
+    </section>
+
+    {{-- List --}}
+    <section class="rounded-lg border border-erp-line bg-white shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-erp-line px-5 py-4">
+            <div class="flex rounded-lg border border-erp-line bg-erp-soft p-1">
+                <button type="button" wire:click="setStatus(1)"
+                    class="rounded-md px-4 py-2 text-sm font-bold {{ $status == 1 ? 'bg-white text-erp-ink shadow-sm' : 'text-erp-mute' }}">Active</button>
+                <button type="button" wire:click="setStatus(2)"
+                    class="rounded-md px-4 py-2 text-sm font-bold {{ $status == 2 ? 'bg-white text-erp-ink shadow-sm' : 'text-erp-mute' }}">In-Active</button>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+                <label class="flex items-center gap-2 text-sm text-erp-mute">
+                    Show
+                    <select wire:model.live="pageNo" class="no-select2 h-10 rounded-lg border-erp-line text-sm shadow-sm focus:border-erp focus:ring-erp">
                         <option value="10">10</option>
                         <option value="25">25</option>
                         <option value="50">50</option>
+                        <option value="100">100</option>
                     </select>
-                </div>
-                <div class="col-md-7"></div>
-                <div class="col-md-2 text-end">
-                    <input type="text" class="form-control" wire:model.defer="name"
-                        wire:keydown.debounce.500ms="applyFilter()" placeholder="Search Customer" />
-                </div>
+                </label>
+                @if (session('company_id') == 74)
+                    <a href="{{ url('export-customers-merged-by-mobile') }}" title="Merge duplicate mobiles and list order branches"
+                        class="rounded-lg border border-sky-200 bg-sky-50 px-4 py-2 text-sm font-bold text-sky-700 transition hover:bg-sky-100">Download All Customers</a>
+                @endif
+                <button type="button" onclick="customerListExport('customers-report-pdf')"
+                    class="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2 text-sm font-bold text-rose-700 transition hover:bg-rose-100">PDF</button>
+                <button type="button" onclick="customerListExport('export-customer-balance')"
+                    class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-bold text-emerald-700 transition hover:bg-emerald-100">Excel</button>
             </div>
-            <table class="table dt-responsive table-striped table-bordered nowrap mt-3" width="100%">
-                <thead>
-                    <tr>
-                        <th>
-                            <div class="rkmd-checkbox checkbox-rotate">
-                                <label class="input-checkbox checkbox-primary">
-                                    <input type="checkbox" id="checkbox32" class="mainchk">
-                                    <span class="checkbox"></span>
-                                </label>
-                                <div class="captions"></div>
-                            </div>
-                        </th>
-                        <th>Image</th>
-                        <th>Customer Name</th>
+        </div>
+
+        <div wire:loading.delay class="px-5 py-4 text-sm font-semibold text-erp-mute">Loading...</div>
+        <div wire:loading.delay.class="opacity-50" class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-erp-line text-sm">
+                <thead class="bg-erp-soft">
+                    <tr class="text-left text-xs font-bold uppercase tracking-[0.12em] text-erp-mute">
+                        <th class="px-5 py-3">Customer</th>
                         @if (session('roleId') == 2)
-                            <th>Branch Name</th>
+                            <th class="px-5 py-3">Branch</th>
                         @endif
-                        <th>Balance</th>
-                        <th>Mobile</th>
-                        <th>CNIC</th>
-                        <th>Membership</th>
-                        <th>Action</th>
+                        <th class="px-5 py-3">Balance</th>
+                        <th class="px-5 py-3">Mobile</th>
+                        <th class="px-5 py-3">CNIC</th>
+                        <th class="px-5 py-3">Membership</th>
+                        <th class="px-5 py-3 text-right">Action</th>
                     </tr>
                 </thead>
-                <tbody>
-                    @if ($customers)
-                        @foreach ($customers as $value)
-                            <tr>
-                                <td>
-                                    <div class="rkmd-checkbox checkbox-rotate">
-                                        <label class="input-checkbox checkbox-primary">
-                                            <input type="checkbox" id="checkbox32" class="chkbx"
-                                                data-id="{{ $value->id }}">
-                                            <span class="checkbox"></span>
-                                        </label>
-                                        <div class="captions"></div>
-                                    </div>
-                                </td>
-                                <td class="text-center">
-                                    <img width="42" height="42"
-                                        src="{{ asset('storage/images/customers/' . (!empty($value->image) ? $value->image : 'placeholder.jpg') . '') }}"
-                                        class="d-inline-block img-circle "
-                                        alt="{{ !empty($value->image) ? $value->image : 'placeholder.jpg' }}">
-                                </td>
-                                <td>{{ $value->name }}</td>
-                                @if (session('roleId') == 2)
-                                    <td>{{ isset($value->userauthorization->branch->branch_name) ? $value->userauthorization->branch->branch_name : '' }}
-                                    </td>
-                                @endif
-                                <td>{{ number_format($value->balance, 2) }}</td>
-                                <td>{{ $value->mobile }}</td>
-                                <td>{{ $value->nic }}</td>
-                                <td>{{ $value->membership_card_no }}</td>
-                                <td class="action-icon">
-
-                                    <a href="{{ url('/discount-panel') }}/{{ $value->slug }}"
-                                        class="p-r-10 f-18 text-success" data-toggle="tooltip" data-placement="top"
-                                        title="" data-original-title="Discount"><i
-                                            class="icofont icofont-sale-discount"></i></a>
-
-                                    <a href="{{ url('/ledgerDetails') }}/{{ $value->slug }}"
-                                        class="p-r-10 f-18 text-info" data-toggle="tooltip" data-placement="top"
-                                        title="" data-original-title="Ledger"><i
-                                            class="icofont icofont-list"></i></a>
-
-                                    <a href="{{ url('/editcustomers') }}/{{ $value->slug }}"
-                                        class="p-r-10 f-18 text-warning" data-toggle="tooltip" data-placement="top"
-                                        title="" data-original-title="Edit"><i
-                                            class="icofont icofont-ui-edit"></i></a>
-
-                                    <i class="icofont icofont-ui-delete text-danger f-18 alert-confirm"
-                                        data-id="{{ $value->id }}" data-toggle="tooltip" data-placement="top"
-                                        title="" data-original-title="Delete"></i>
-
-                                    <a href="{{ url('get-customer-receipts', $value->slug) }}"
-                                        class="p-r-10 f-18 text-warning " data-toggle="tooltip" data-placement="top"
-                                        title="" data-original-title="Customer Invoices"><i
-                                            class="icofont icofont-list"></i></a>
-
-                                </td>
-                            </tr>
-                        @endforeach
-                    @endif
+                <tbody class="divide-y divide-erp-line">
+                    @forelse ($customers as $value)
+                        <tr wire:key="customer-{{ $value->id }}">
+                            <td class="px-5 py-3">
+                                <div class="flex items-center gap-3">
+                                    <img class="h-11 w-11 rounded-lg object-cover ring-1 ring-erp-line"
+                                        src="{{ asset('storage/images/customers/' . (!empty($value->image) ? $value->image : 'placeholder.jpg')) }}"
+                                        alt="{{ $value->name }}">
+                                    <div class="font-bold text-erp-ink">{{ $value->name }}</div>
+                                </div>
+                            </td>
+                            @if (session('roleId') == 2)
+                                <td class="px-5 py-3 text-erp-text">{{ $value->userauthorization->branch->branch_name ?? '' }}</td>
+                            @endif
+                            <td class="px-5 py-3 font-semibold {{ $value->balance > 0 ? 'text-rose-700' : 'text-erp-text' }}">{{ number_format($value->balance, 2) }}</td>
+                            <td class="px-5 py-3 text-erp-text">{{ $value->mobile }}</td>
+                            <td class="px-5 py-3 text-erp-text">{{ $value->nic ?: '-' }}</td>
+                            <td class="px-5 py-3 text-erp-text">{{ $value->membership_card_no ?: '-' }}</td>
+                            <td class="px-5 py-3 text-right">
+                                <div class="flex flex-wrap items-center justify-end gap-2">
+                                    @if ($status == 1)
+                                        <a href="{{ url('/discount-panel') }}/{{ $value->slug }}" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700">Discount</a>
+                                        <a href="{{ url('/ledgerDetails') }}/{{ $value->slug }}" class="rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-700">Ledger</a>
+                                        <a href="{{ url('/editcustomers') }}/{{ $value->slug }}" class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-700">Edit</a>
+                                        <a href="{{ url('get-customer-receipts', $value->slug) }}" class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700">Invoices</a>
+                                        <button type="button" onclick="customerListRemove('{{ $value->id }}')" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700">Delete</button>
+                                    @else
+                                        <button type="button" onclick="customerListActivate('{{ $value->id }}')" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700">Activate</button>
+                                    @endif
+                                </div>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="7" class="px-5 py-8 text-center text-sm text-erp-mute">No customers found.</td>
+                        </tr>
+                    @endforelse
                 </tbody>
             </table>
-            {{ $customers->links() }}
         </div>
-    </div>
+        @if ($customers->hasPages())
+            <div class="border-t border-erp-line px-5 py-4">
+                {{ $customers->links() }}
+            </div>
+        @endif
+    </section>
 </div>
+
 @script
     <script>
-        $(".select2").select2();
-        $('#downloadsample').click(function() {
-            $.ajax({
-                url: 'https://sabsoft.com.pk/Retail/assets/samples/sample_customer.csv',
-                method: 'GET',
-                xhrFields: {
-                    responseType: 'blob'
-                },
-                success: function(data) {
-                    var a = document.createElement('a');
-                    var url = window.URL.createObjectURL(data);
-                    a.href = url;
-                    a.download = 'sample_customer.csv';
-                    document.body.append(a);
-                    a.click();
-                    a.remove();
-                    window.URL.revokeObjectURL(url);
-                }
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '{{ csrf_token() }}';
+
+        window.customerListExport = function (path) {
+            const params = new URLSearchParams({
+                branch: $wire.branch || '',
+                name: $wire.name || '',
+                contact: $wire.contact || '',
+                membership: $wire.membership || '',
             });
-        });
-        $("#statuscheckbox").change(function() {
-            if ($(this).prop('checked')) {
-                @this.set('status', 2);
-                @this.set('checkboxText', 'Show Active Items');
-            } else {
-                @this.set('status', 1);
-                @this.set('checkboxText', 'Show In-Active Items');
-            }
-        })
-        $("#pageNo").change(function() {
-            @this.set('pageNo', $(this).val());
-        });
-        $("#searchcustomer").click(function() {
-            let branch = $("#branch").val();
-            let name = $("#name").val();
-            let contact = $("#contact").val();
-            let membership = $("#membership").val();
+            window.open("{{ url('/') }}/" + path + "?" + params.toString());
+        };
 
-            Livewire.dispatch('searchCustomer', {
-                branch: branch,
-                name: name,
-                contact: contact,
-                membership: membership
-            });
-        })
+        window.customerListRemove = function (id) {
+            if (!confirm('Do you want to remove this customer?')) return;
+            fetch("{{ url('/inactivecustomer') }}", {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+                body: JSON.stringify({ id: id })
+            }).then(res => res.text()).then(() => $wire.$refresh());
+        };
 
-        $("#btnExcel").click(function(){
-            let branch = $("#branch").val();
-            let name = $("#name").val();
-            let contact = $("#contact").val();
-            let membership = $("#membership").val();
-            window.open("{{ URL::to('export-customer-balance') }}"+"?branch="+branch+"&name="+name+"&contact="+contact+"&membership="+membership);
-        })
-        $("#btnPdf").click(function(){
-            let branch = $("#branch").val();
-            let name = $("#name").val();
-            let contact = $("#contact").val();
-            let membership = $("#membership").val();
-            window.open("{{ URL::to('customers-report-pdf') }}"+"?branch="+branch+"&name="+name+"&contact="+contact+"&membership="+membership);
-        })
-
-        Livewire.hook('morph.updating', ({
-            component,
-            cleanup
-        }) => {
-            $('.select2').select2();
-            // initializeSearchAndSelect();
-        })
+        window.customerListActivate = function (id) {
+            if (!confirm('Do you want to activate this customer?')) return;
+            fetch("{{ url('active-customer') }}", {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+                body: JSON.stringify({ id: id })
+            }).then(res => res.text()).then(() => $wire.$refresh());
+        };
     </script>
 @endscript

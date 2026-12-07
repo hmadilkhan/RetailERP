@@ -148,7 +148,7 @@ Route::get('/view-inventory', ViewInventory::class);
 Route::get('/vehicle-manager', VehicleManager::class);
 Route::get('/view-adjustments', ListAdjustmentV2::class);
 Route::get('/stock-report', StockReport::class);
-Route::get('/customers-list', CustomerList::class);
+Route::get('/customers-list', CustomerList::class)->middleware('auth');
 Route::get('/report-builder', ReportBuilder::class);
 Route::get('/report-panel', ReportPanel::class);
 Route::get('/logs-panel', ProjectLogs::class);
