@@ -221,6 +221,23 @@ class CustomersController extends Controller
             'customer_type' => $request->get('customer_type'),
             'payment_type' => $request->get('payment_type'),
         ];
+        // Membership No (v2 edit form). Purana v1 form ye field nahi bhejta -> tab purani value na chhedo.
+        if ($request->has('membership_card_no')) {
+            $membership = trim((string) $request->membership_card_no);
+            $current = (string) DB::table('customers')->where('id', $request->custid)->value('membership_card_no');
+            // Naya / badla number company ke kisi aur customer ke paas na ho (purane duplicates bina badle save ho saken)
+            if ($membership !== '' && $membership !== trim($current)) {
+                $taken = DB::table('customers')
+                    ->where('company_id', session('company_id'))
+                    ->where('membership_card_no', $membership)
+                    ->where('id', '!=', $request->custid)
+                    ->value('name');
+                if ($taken !== null) {
+                    return back()->withInput()->withErrors(['membership_card_no' => "Membership No {$membership} is already assigned to customer \"{$taken}\"."]);
+                }
+            }
+            $items['membership_card_no'] = $membership === '' ? null : $membership;
+        }
         // dd($items);
         $displayName = $request->name;
         $cust = $customer->update_customer($request->custid, $items);

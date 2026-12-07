@@ -81,6 +81,11 @@
                     <span class="{{ $labelClass }}">Opening Balance</span>
                     <input type="text" id="ob" name="ob" value="{{ old('ob', 0) }}" class="{{ $inputClass }}" onkeypress="return restrictAlphabets(event)">
                 </label>
+            @else
+                <label class="block lg:col-span-3">
+                    <span class="{{ $labelClass }}">Membership No</span>
+                    <input type="text" id="membership_card_no" name="membership_card_no" value="{{ $field('membership_card_no') }}" maxlength="50" class="{{ $inputClass }}">
+                </label>
             @endunless
 
             <label class="block lg:col-span-8">
