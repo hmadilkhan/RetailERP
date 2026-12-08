@@ -1114,12 +1114,12 @@
         function renderStockOpening() {
             const open = soOpenRows();
             const opened = so.rows.length - open.length;
-            let html = '<div data-no-select2 class="space-y-4">';
+            let html = '<div class="space-y-4">';
 
             if (SO_BRANCHES.length > 1) {
                 html += `<label class="block max-w-xs">
                     <span class="text-xs font-bold uppercase tracking-[0.14em] text-erp-mute">Branch</span>
-                    <select id="soBranch" class="no-select2 mt-1 ${SO_INPUT}">${SO_BRANCHES.map(b => `<option value="${b.id}" ${String(b.id) === so.branch ? 'selected' : ''}>${soEsc(b.name)}</option>`).join('')}</select>
+                    <select id="soBranch" data-placeholder="Search branch" class="mt-1 ${SO_INPUT}">${SO_BRANCHES.map(b => `<option value="${b.id}" ${String(b.id) === so.branch ? 'selected' : ''}>${soEsc(b.name)}</option>`).join('')}</select>
                 </label>`;
             }
 
