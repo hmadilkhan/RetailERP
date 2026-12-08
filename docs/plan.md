@@ -169,7 +169,7 @@ Ye bugs client ko **ghalat financial numbers** de rahe hain. Feature gap nahi, r
 
 - [x] **SO.1 Service** — `App\Services\Inventory\StockOpeningService`: page (`create_stock_opening`) wala hi har item: `purchase_rec_gen` (GRN-n) → `purchase_rec_stock_opening` → `inventory_stock` lot (product ka UOM, rp / wp / dp 0) → `inventory_stock_report_table` ('Stock Opening' — `StockOpeningPoster` JV + `ValuationService` cost) → BA.6 warning. Is branch me pehle se lot = skip (page ka "already opened"). Page se farq: report `branch_id` = chuni branch (page session branch likhta), date `H:i:s` (page `H:s:i`). Ijazat: `role_settings` page 35 (+ company package). Branches page jaisi (role 2 = sab, baaqi apni). Ek request ≤ 200 items, modal list ≤ 3,000.
 - [x] **SO.2 UI** — products list: row "More" → Stock Opening, bulk "Stock Opening", header "Stock Opening (non-stock)" (chal rahi search ke filters, sirf is branch ke non-stock). Modal sirf Qty + Cost (cost `inventory_price.cost_price` se bhari); kai items pe "Different for each item" (table, khali qty skip) / "Same qty and cost for all" (cost khali = har item ki apni). Browser 100-100 ke tukdon me bhejta hai.
-- [ ] **SO.3 Deploy** — migration nahi; code + `view:clear`.
+- [x] **SO.3 Deploy** (2026-12-08, `3791b33d`) — migration nahi; code + `view:clear`.
 - **Pehle se (nahi chheda):** `purchase_rec_stock_opening.qty_rec` aur stock report `cost` int hain (decimal kat jata — page jaisa hi); CSV import "already opened" nahi dekhta aur `purchase_rec_stock_adjustment` me likhta hai; page report pe session branch / `H:s:i`.
 
 ## AI Sales Assistant — sales overview + bikri badhane ke mashware (plan, 2026-11-30)
