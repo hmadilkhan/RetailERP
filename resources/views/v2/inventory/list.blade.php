@@ -85,6 +85,9 @@
                                 Non-stock
                             </label>
                             <a href="{{ route('invent-list') }}" class="inline-flex h-10 items-center rounded-lg border border-erp-line px-4 text-sm font-bold text-erp-text transition hover:border-erp hover:text-erp-dark">Clear</a>
+                            @if ($soAllowed && !$inactiveMode)
+                                <button type="button" id="stockOpeningAll" class="inline-flex h-10 items-center rounded-lg border border-amber-200 bg-amber-50 px-4 text-sm font-bold text-amber-800 transition hover:bg-amber-100" title="Stock opening for all non-stock items matching the current search">Stock Opening (non-stock)</button>
+                            @endif
                             <button type="button" id="generateAllImages" class="inline-flex h-10 items-center rounded-lg border border-violet-200 bg-violet-50 px-4 text-sm font-bold text-violet-700 transition hover:bg-violet-100">Generate Missing Images</button>
                             <button type="button" id="bulkMenuButton" class="hidden h-10 rounded-lg border border-erp bg-erp px-4 text-sm font-bold text-white transition hover:bg-erp-dark">Bulk Actions</button>
                         </div>
@@ -129,6 +132,9 @@
                     <span id="selectedCount" class="mr-2 text-sm font-bold text-erp-ink">0 selected</span>
                     <button type="button" data-bulk="website" class="bulk-action rounded-lg border border-erp-line bg-white px-3 py-2 text-xs font-bold text-erp-text hover:border-erp">Link Website</button>
                     <button type="button" data-bulk="unlinkWebsite" class="bulk-action rounded-lg border border-erp-line bg-white px-3 py-2 text-xs font-bold text-erp-text hover:border-erp">Unlink Website</button>
+                    @if ($soAllowed)
+                        <button type="button" data-bulk="stockOpening" class="bulk-action rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800 hover:bg-amber-100">Stock Opening</button>
+                    @endif
                     @if ($wtReady)
                         <button type="button" data-bulk="websiteTiming" class="bulk-action rounded-lg border border-erp-line bg-white px-3 py-2 text-xs font-bold text-erp-text hover:border-erp">Website Timing</button>
                     @endif
@@ -283,6 +289,9 @@
                                         <a href="{{ url('/inventory/' . $item->id . '/variable-products') }}" class="block rounded-md px-3 py-2 text-xs font-bold text-erp-text hover:bg-slate-50">{{ $item->pos_product_count != 0 ? 'View variable products' : 'Create variable products' }}</a>
                                         <a href="{{ url('/inventory/' . $item->id . '/variable-products' . (($item->addon_product ?? 0) != 0 ? '/?#addonTab' : '')) }}" class="block rounded-md px-3 py-2 text-xs font-bold text-erp-text hover:bg-slate-50">{{ ($item->addon_product ?? 0) != 0 ? 'View addon products' : 'Create addon products' }}</a>
                                         <button type="button" class="block w-full rounded-md px-3 py-2 text-left text-xs font-bold text-erp-text hover:bg-slate-50" onclick="openBarcode(@js($item->item_code), @js($item->product_name), @js($item->retail_price))">Print Barcode</button>
+                                        @if ($soAllowed)
+                                            <button type="button" class="block w-full rounded-md px-3 py-2 text-left text-xs font-bold text-erp-text hover:bg-slate-50" onclick="openStockOpening(['{{ $item->id }}'], @js($item->product_name))">Stock Opening</button>
+                                        @endif
                                         <button type="button" class="block w-full rounded-md px-3 py-2 text-left text-xs font-bold text-erp-text hover:bg-slate-50" onclick="openVendorAssign('{{ $item->id }}')">Assign Vendors</button>
                                         @if ($item->website_id != '')
                                             <button type="button" class="block w-full rounded-md px-3 py-2 text-left text-xs font-bold text-erp-text hover:bg-slate-50" onclick="unlinkWebsite('{{ $item->id }}', '{{ $item->website_id }}')">Unlink Website</button>
@@ -415,6 +424,7 @@
         function closeModal() {
             document.getElementById('modalBackdrop').classList.add('hidden');
             document.getElementById('genericModal').classList.add('hidden');
+            document.getElementById('genericModal').classList.replace('max-w-3xl', 'max-w-lg'); // Stock Opening chaura karta hai
             modalSubmit = null;
         }
 
@@ -588,6 +598,7 @@
             if (action === 'inactive') return confirmPost('Mark selected products inactive?', "{{ url('/all_invent_remove') }}", { inventid: ids, statusid: 2 });
             if (action === 'delete') return confirmPost('Delete selected products permanently?', "{{ url('/all_invent_delete') }}", { inventid: ids });
             if (action === 'websiteTiming') return openWebsiteTiming(ids, null);
+            if (action === 'stockOpening') return openStockOpening(ids, null);
             if (action === 'unlinkWebsite') return confirmPost('Unlink website for selected products?', "{{ route('all_product_unlink_website') }}", { product_id: ids });
         }
 
@@ -1038,6 +1049,225 @@
                 .catch(err => alert(err.message || 'Could not save website timing.'))
                 .finally(() => { button.disabled = false; });
         }
+
+        /*
+         * Stock Opening (Stock Opening page wala logic, server pe StockOpeningService): ek item, selected items,
+         * ya search ke saare non-stock items. Sirf Qty + Cost; kai items pe "sab ke liye ek" ya "har item alag".
+         * Jis item ka is branch me pehle se stock hai (already opened) wo skip.
+         */
+        const SO_BRANCHES = @json($soBranches ?? []);
+        const SO_CHUNK = 100;
+        const SO_INPUT = 'h-9 w-full rounded-lg border-erp-line text-sm shadow-sm focus:border-erp focus:ring-erp';
+        let so = null;
+
+        function soEsc(value) {
+            return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+        }
+
+        function openStockOpening(ids, name) {
+            const all = ids === null;
+            so = {
+                ids: all ? null : ids.map(Number), all, rows: [], truncated: false, mode: 'each',
+                same: { qty: '', cost: '' }, values: {}, saving: false,
+                branch: String(SO_BRANCHES.length ? SO_BRANCHES.find(b => String(b.id) === @json((string) session('branch')))?.id ?? SO_BRANCHES[0].id : ''),
+            };
+            const title = all ? 'Stock Opening: all non-stock items' : (name ? 'Stock Opening: ' + name : 'Stock Opening: ' + ids.length + ' products');
+            openModal(title, '<div class="text-sm text-erp-mute">Loading...</div>', saveStockOpening);
+            document.getElementById('genericModal').classList.replace('max-w-lg', 'max-w-3xl');
+            loadStockOpening();
+        }
+
+        function loadStockOpening() {
+            const params = new URLSearchParams({ branch: so.branch });
+            if (so.all) {
+                params.set('all', '1');
+                const current = new URLSearchParams(window.location.search); // jo search chal rahi hai
+                ['code', 'name', 'dept', 'sdept', 'rp', 'ref'].forEach(key => { if (current.get(key)) params.set(key, current.get(key)); });
+            } else {
+                so.ids.forEach(id => params.append('ids[]', id));
+            }
+            document.getElementById('modalBody').innerHTML = '<div class="text-sm text-erp-mute">Loading...</div>';
+            fetch("{{ route('inventory.stock-opening.items') }}?" + params.toString(), { headers: { 'Accept': 'application/json' } })
+                .then(res => res.json().catch(() => ({})).then(data => {
+                    if (!res.ok) throw new Error(data.message || 'Could not load items.');
+                    return data;
+                }))
+                .then(data => {
+                    so.rows = Array.isArray(data.items) ? data.items : [];
+                    so.truncated = !!data.truncated;
+                    so.values = {};
+                    so.rows.forEach(row => { so.values[row.id] = { qty: '', cost: row.cost === null ? '' : String(row.cost) }; });
+                    renderStockOpening();
+                })
+                .catch(err => {
+                    const box = document.createElement('div');
+                    box.className = 'text-sm text-rose-700';
+                    box.textContent = err.message;
+                    document.getElementById('modalBody').replaceChildren(box);
+                });
+        }
+
+        function soOpenRows() {
+            return so.rows.filter(row => !row.opened);
+        }
+
+        function renderStockOpening() {
+            const open = soOpenRows();
+            const opened = so.rows.length - open.length;
+            let html = '<div data-no-select2 class="space-y-4">';
+
+            if (SO_BRANCHES.length > 1) {
+                html += `<label class="block max-w-xs">
+                    <span class="text-xs font-bold uppercase tracking-[0.14em] text-erp-mute">Branch</span>
+                    <select id="soBranch" class="no-select2 mt-1 ${SO_INPUT}">${SO_BRANCHES.map(b => `<option value="${b.id}" ${String(b.id) === so.branch ? 'selected' : ''}>${soEsc(b.name)}</option>`).join('')}</select>
+                </label>`;
+            }
+
+            if (!open.length) {
+                html += `<p class="rounded-lg bg-slate-50 px-3 py-3 text-sm font-bold text-erp-mute ring-1 ring-slate-200">${so.all
+                    ? 'No non-stock items for the current search in this branch.'
+                    : (opened ? 'Stock is already opened for ' + (opened > 1 ? 'these items' : 'this item') + ' in this branch.' : 'No items found.')}</p></div>`;
+                document.getElementById('modalBody').innerHTML = html;
+                soBindBranch();
+                return;
+            }
+
+            html += `<p class="text-xs text-erp-mute">${open.length} item${open.length > 1 ? 's' : ''} to open${opened ? ` · ${opened} already opened in this branch (skipped)` : ''}${so.truncated ? ' · showing the first ' + so.rows.length + ', narrow the search for the rest' : ''}. Quantity is in each item's own unit.</p>`;
+
+            if (open.length > 1) {
+                html += `<div class="flex flex-wrap gap-x-5 gap-y-2 text-sm font-bold text-erp-ink">
+                    <label class="flex cursor-pointer items-center gap-2"><input type="radio" name="soMode" value="each" class="text-erp focus:ring-erp" ${so.mode === 'each' ? 'checked' : ''}> Different for each item</label>
+                    <label class="flex cursor-pointer items-center gap-2"><input type="radio" name="soMode" value="same" class="text-erp focus:ring-erp" ${so.mode === 'same' ? 'checked' : ''}> Same qty and cost for all</label>
+                </div>`;
+            }
+
+            if (open.length === 1) {
+                const row = open[0];
+                html += `<div class="text-sm font-bold text-erp-ink">${soEsc(row.name)} <span class="text-xs font-semibold text-erp-mute">${soEsc(row.code)}${row.uom ? ' · ' + soEsc(row.uom) : ''}</span></div>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <label class="block"><span class="text-xs font-bold uppercase tracking-[0.14em] text-erp-mute">Qty</span>
+                            <input type="number" min="0" step="any" class="so-val mt-1 ${SO_INPUT}" data-id="${row.id}" data-f="qty" value="${soEsc(so.values[row.id].qty)}"></label>
+                        <label class="block"><span class="text-xs font-bold uppercase tracking-[0.14em] text-erp-mute">Cost</span>
+                            <input type="number" min="0" step="any" class="so-val mt-1 ${SO_INPUT}" data-id="${row.id}" data-f="cost" value="${soEsc(so.values[row.id].cost)}"></label>
+                    </div>`;
+            } else if (so.mode === 'same') {
+                html += `<div class="grid gap-3 sm:grid-cols-2">
+                        <label class="block"><span class="text-xs font-bold uppercase tracking-[0.14em] text-erp-mute">Qty (every item)</span>
+                            <input type="number" min="0" step="any" id="soSameQty" class="mt-1 ${SO_INPUT}" value="${soEsc(so.same.qty)}"></label>
+                        <label class="block"><span class="text-xs font-bold uppercase tracking-[0.14em] text-erp-mute">Cost (every item)</span>
+                            <input type="number" min="0" step="any" id="soSameCost" class="mt-1 ${SO_INPUT}" value="${soEsc(so.same.cost)}" placeholder="Empty = each item's own cost"></label>
+                    </div>
+                    <p class="text-xs text-erp-mute">Leave cost empty to use each item's own cost price.</p>`;
+            } else {
+                html += `<div class="max-h-[50vh] overflow-y-auto rounded-lg border border-erp-line">
+                    <table class="min-w-full text-sm">
+                        <thead class="sticky top-0 bg-slate-50 text-xs uppercase tracking-[0.12em] text-erp-mute">
+                            <tr><th class="px-3 py-2 text-left font-bold">Product</th><th class="w-28 px-3 py-2 text-left font-bold">Qty</th><th class="w-32 px-3 py-2 text-left font-bold">Cost</th></tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">${so.rows.map(row => `
+                            <tr class="${row.opened ? 'bg-slate-50 text-erp-mute' : ''}">
+                                <td class="px-3 py-2"><div class="font-bold ${row.opened ? '' : 'text-erp-ink'}">${soEsc(row.name)}</div><div class="text-xs text-erp-mute">${soEsc(row.code)}${row.uom ? ' · ' + soEsc(row.uom) : ''}</div></td>
+                                ${row.opened
+                                    ? '<td colspan="2" class="px-3 py-2 text-xs font-bold">Already opened</td>'
+                                    : `<td class="px-3 py-2"><input type="number" min="0" step="any" class="so-val ${SO_INPUT}" data-id="${row.id}" data-f="qty" value="${soEsc(so.values[row.id].qty)}"></td>
+                                       <td class="px-3 py-2"><input type="number" min="0" step="any" class="so-val ${SO_INPUT}" data-id="${row.id}" data-f="cost" value="${soEsc(so.values[row.id].cost)}"></td>`}
+                            </tr>`).join('')}
+                        </tbody>
+                    </table>
+                </div>
+                <p class="text-xs text-erp-mute">Rows with an empty qty are skipped.</p>`;
+            }
+
+            html += '<p id="soProgress" class="hidden text-sm font-bold text-erp-ink"></p></div>';
+            const body = document.getElementById('modalBody');
+            body.innerHTML = html;
+
+            soBindBranch();
+            body.querySelectorAll('input[name="soMode"]').forEach(radio => radio.addEventListener('change', function () {
+                so.mode = this.value;
+                renderStockOpening();
+            }));
+            body.querySelectorAll('.so-val').forEach(input => input.addEventListener('input', function () {
+                so.values[this.dataset.id][this.dataset.f] = this.value;
+            }));
+            const sameQty = document.getElementById('soSameQty');
+            if (sameQty) sameQty.addEventListener('input', function () { so.same.qty = this.value; });
+            const sameCost = document.getElementById('soSameCost');
+            if (sameCost) sameCost.addEventListener('input', function () { so.same.cost = this.value; });
+        }
+
+        function soBindBranch() {
+            const branch = document.getElementById('soBranch');
+            if (branch) branch.addEventListener('change', function () {
+                so.branch = this.value;
+                loadStockOpening(); // already opened har branch me alag
+            });
+        }
+
+        function saveStockOpening() {
+            if (!so || so.saving) return;
+            const open = soOpenRows();
+            if (!open.length) return alert('Nothing to open.');
+
+            const items = [];
+            const isNum = v => v !== '' && v !== null && !isNaN(Number(v));
+            if (open.length > 1 && so.mode === 'same') {
+                if (!isNum(so.same.qty) || Number(so.same.qty) <= 0) return alert('Enter a quantity greater than 0.');
+                if (so.same.cost !== '' && (!isNum(so.same.cost) || Number(so.same.cost) < 0)) return alert('Cost must be 0 or more.');
+                const noCost = [];
+                open.forEach(row => {
+                    const cost = so.same.cost !== '' ? so.same.cost : row.cost;
+                    if (cost === null || cost === '') noCost.push(row.name);
+                    items.push({ id: row.id, qty: so.same.qty, cost });
+                });
+                if (noCost.length) return alert(noCost.length + ' item(s) have no cost price (e.g. ' + noCost.slice(0, 3).join(', ') + '). Enter a cost for all, or use "Different for each item".');
+            } else {
+                for (const row of open) {
+                    const v = so.values[row.id];
+                    if (v.qty === '' || v.qty === null) continue;
+                    if (!isNum(v.qty) || Number(v.qty) <= 0) return alert('Quantity must be greater than 0 (' + row.name + ').');
+                    if (!isNum(v.cost) || Number(v.cost) < 0) return alert('Enter a cost of 0 or more for ' + row.name + '.');
+                    items.push({ id: row.id, qty: v.qty, cost: v.cost });
+                }
+                if (!items.length) return alert('Enter a quantity for at least one item.');
+            }
+
+            if (items.length > 1 && !confirm('Open stock for ' + items.length + ' item(s)? This cannot be undone from here.')) return;
+            submitStockOpening(items);
+        }
+
+        async function submitStockOpening(items) {
+            so.saving = true;
+            const button = document.getElementById('modalSave');
+            const progress = document.getElementById('soProgress');
+            button.disabled = true;
+            progress.classList.remove('hidden');
+            let opened = 0;
+            const skipped = [];
+            try {
+                for (let i = 0; i < items.length; i += SO_CHUNK) {
+                    const chunk = items.slice(i, i + SO_CHUNK);
+                    progress.textContent = 'Saving ' + Math.min(i + chunk.length, items.length) + ' / ' + items.length + '...';
+                    const res = await post("{{ route('inventory.stock-opening.bulk') }}", { branch: so.branch, items: chunk });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) throw new Error((data.message || 'Could not save stock opening.') + (opened ? ' (' + opened + ' item(s) were already saved.)' : ''));
+                    opened += (data.opened || []).length;
+                    skipped.push(...(data.skipped || []));
+                }
+                alert('Stock opened for ' + opened + ' item(s).' + (skipped.length ? ' Skipped (already opened): ' + skipped.slice(0, 5).join(', ') + (skipped.length > 5 ? ' and ' + (skipped.length - 5) + ' more' : '') + '.' : ''));
+                window.location.reload();
+            } catch (err) {
+                alert(err.message);
+                if (opened) window.location.reload();
+            } finally {
+                so.saving = false;
+                button.disabled = false;
+                progress.classList.add('hidden');
+            }
+        }
+
+        const stockOpeningAll = document.getElementById('stockOpeningAll');
+        if (stockOpeningAll) stockOpeningAll.addEventListener('click', () => openStockOpening(null, null));
 
         function selectBulk(title, rows, valueKey, labelKey, submitter) {
             openModal(title, `<select id="modalValue" class="w-full rounded-lg border-erp-line text-sm shadow-sm focus:border-erp focus:ring-erp"><option value="">Select</option>${optionList(rows, valueKey, labelKey)}</select>`, () => {

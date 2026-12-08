@@ -163,6 +163,15 @@ Ye bugs client ko **ghalat financial numbers** de rahe hain. Feature gap nahi, r
 - [x] **WT.4 Deploy** (2026-12-08, `21a57ccd`; cron `schedule:list` me, table bana, status 4 = 0) — migration `2026_12_08_100000_create_website_product_schedules_table` (sirf `--path`), cron Kernel me (live crontab `schedule:run` pehle se). Website pe 1–3 min der (API cache 60 s + site cache).
 - **Khula:** cart me pehle se pada item waqt ke baad bhi order ho sakta hai (Sabify `generateOrder` website_products check nahi karta) — zaroorat ho to wahan check. Waqt server timezone (Asia/Karachi) me — bahar ke mulk ki company ke liye farq.
 
+## Stock Opening — Products list se (2026-12-08)
+
+> Plan se bahar (user request): Stock Opening page wala kaam products list se — ek item, selected items, ya saare non-stock. Faisle user ne 2026-12-08 ko diye: branch dropdown sirf ek se zyada branch ho to; kai items pe dono option (sab ke liye ek qty / cost ya har item alag); "all" = sirf non-stock; sirf "Stock Opening" page (35) ki ijazat wale role.
+
+- [x] **SO.1 Service** — `App\Services\Inventory\StockOpeningService`: page (`create_stock_opening`) wala hi har item: `purchase_rec_gen` (GRN-n) → `purchase_rec_stock_opening` → `inventory_stock` lot (product ka UOM, rp / wp / dp 0) → `inventory_stock_report_table` ('Stock Opening' — `StockOpeningPoster` JV + `ValuationService` cost) → BA.6 warning. Is branch me pehle se lot = skip (page ka "already opened"). Page se farq: report `branch_id` = chuni branch (page session branch likhta), date `H:i:s` (page `H:s:i`). Ijazat: `role_settings` page 35 (+ company package). Branches page jaisi (role 2 = sab, baaqi apni). Ek request ≤ 200 items, modal list ≤ 3,000.
+- [x] **SO.2 UI** — products list: row "More" → Stock Opening, bulk "Stock Opening", header "Stock Opening (non-stock)" (chal rahi search ke filters, sirf is branch ke non-stock). Modal sirf Qty + Cost (cost `inventory_price.cost_price` se bhari); kai items pe "Different for each item" (table, khali qty skip) / "Same qty and cost for all" (cost khali = har item ki apni). Browser 100-100 ke tukdon me bhejta hai.
+- [ ] **SO.3 Deploy** — migration nahi; code + `view:clear`.
+- **Pehle se (nahi chheda):** `purchase_rec_stock_opening.qty_rec` aur stock report `cost` int hain (decimal kat jata — page jaisa hi); CSV import "already opened" nahi dekhta aur `purchase_rec_stock_adjustment` me likhta hai; page report pe session branch / `H:s:i`.
+
 ## AI Sales Assistant — sales overview + bikri badhane ke mashware (plan, 2026-11-30)
 
 > Plan se bahar ka feature (user request). Design ssis project (`/home/mak/ssis/backend`, Phase 10 "Demo guide") ke agent se liya — wahan ka model / turn runner / SSE / conversation / limits / tests port karne hain. Faisle user ne 2026-11-30 ko confirm kiye.

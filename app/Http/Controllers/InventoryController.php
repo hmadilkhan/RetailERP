@@ -24,6 +24,7 @@ use App\WebsiteProduct;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Http\Request;
 use App\Services\Inventory\BranchAvailabilityService;
+use App\Services\Inventory\StockOpeningService;
 use App\Services\Inventory\WebsiteVisibilityService;
 use App\Services\Website\ProductScheduleService;
 use Illuminate\Support\Facades\DB;
@@ -111,6 +112,11 @@ class InventoryController extends Controller
         $wtSummaries = app(ProductScheduleService::class)->summaries(collect($inventories->items())->pluck('id')->map(fn ($id) => (int) $id)->all());
         $wtReady = ProductScheduleService::ready();
 
+        // Stock Opening (list se) — sirf "Stock Opening" page ki ijazat wale role
+        $stockOpening = app(StockOpeningService::class);
+        $soAllowed = $stockOpening->allowed();
+        $soBranches = $soAllowed ? $stockOpening->branches() : [];
+
         // if(Auth::user()->username == 'demoadmin'){
         //    return $inventories;
         // }
@@ -118,7 +124,7 @@ class InventoryController extends Controller
         // if (in_array(Auth::user()->username, ['fn1009'])) {
         //     return view('Inventory.inventory', compact('inventory', 'inventories', 'department', 'subdepartment', 'uom', 'branch', 'vendors', 'references', 'websites', 'tagsList', 'brandList'));
         // } else {
-            return view('v2.inventory.list', compact('inventory', 'inventories', 'department', 'subdepartment', 'uom', 'branch', 'vendors', 'references', 'websites', 'tagsList', 'brandList', 'baBranches', 'baCounts', 'wtSummaries', 'wtReady'));
+            return view('v2.inventory.list', compact('inventory', 'inventories', 'department', 'subdepartment', 'uom', 'branch', 'vendors', 'references', 'websites', 'tagsList', 'brandList', 'baBranches', 'baCounts', 'wtSummaries', 'wtReady', 'soAllowed', 'soBranches'));
         // }
         // } else {
         //     $inventory = '';
@@ -1670,6 +1676,49 @@ class InventoryController extends Controller
 
         try {
             return response()->json($service->set((int) $request->id, (int) $request->value === 1, (int) session('company_id')));
+        } catch (\RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+    }
+
+    /** Products list ka Stock Opening modal: chune hue items, ya (all=1) filters ke saare non-stock */
+    public function stockOpeningItems(Request $request, StockOpeningService $opening)
+    {
+        if (!$opening->allowed()) {
+            return response()->json(['message' => 'You do not have permission for Stock Opening.'], 403);
+        }
+        $request->validate([
+            'branch' => 'required|integer',
+            'ids'    => 'nullable|array|max:' . StockOpeningService::MAX_LIST,
+            'ids.*'  => 'integer',
+        ]);
+        if (!$opening->branchAllowed((int) $request->branch)) {
+            return response()->json(['message' => 'Branch not allowed.'], 403);
+        }
+
+        $ids = $request->boolean('all') ? null : (array) $request->input('ids', []);
+        if ($ids !== null && empty($ids)) {
+            return response()->json(['message' => 'Select at least one product.'], 422);
+        }
+
+        return response()->json($opening->items((int) session('company_id'), (int) $request->branch, $ids,
+            $request->only(['code', 'name', 'dept', 'sdept', 'rp', 'ref'])));
+    }
+
+    /** Stock Opening save — page wala logic (StockOpeningService), pehle se opened items skip */
+    public function stockOpeningBulk(Request $request, StockOpeningService $opening)
+    {
+        if (!$opening->allowed()) {
+            return response()->json(['message' => 'You do not have permission for Stock Opening.'], 403);
+        }
+        $request->validate([
+            'branch' => 'required|integer',
+            'items'  => 'required|array|min:1|max:' . StockOpeningService::MAX_ITEMS,
+        ]);
+
+        try {
+            return response()->json($opening->open((int) session('company_id'), (int) $request->branch,
+                (array) $request->input('items'), (int) session('userid')));
         } catch (\RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }

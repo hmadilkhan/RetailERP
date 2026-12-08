@@ -639,6 +639,8 @@ Route::middleware(['statusCheck'])->group(function () {
     Route::post('/inventory/website-visibility', [InventoryController::class, 'setWebsiteVisibility'])->name('inventory.website-visibility');
     Route::get('/inventory/website-timing/{id}', [InventoryController::class, 'getWebsiteTiming'])->name('inventory.website-timing');
     Route::post('/inventory/website-timing', [InventoryController::class, 'saveWebsiteTiming'])->name('inventory.website-timing.save');
+    Route::get('/inventory/stock-opening/items', [InventoryController::class, 'stockOpeningItems'])->name('inventory.stock-opening.items');
+    Route::post('/inventory/stock-opening/bulk', [InventoryController::class, 'stockOpeningBulk'])->name('inventory.stock-opening.bulk');
     Route::get('/get-pos-orders', [OrderController::class, 'getPOSOrders']);
     Route::get('/get-pos-filter-orders', [OrderController::class, 'getPOSFilterOrders']);
     Route::get('/order-detail/{id}', [OrderController::class, 'orderdetails'])->name("order.details");
