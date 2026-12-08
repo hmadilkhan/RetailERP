@@ -38,6 +38,7 @@ class Kernel extends ConsoleKernel
         // First: schedule:run runs events one after another, so anything
         // listed before this delays the website open / close minute.
         $schedule->command('app:website-schedule-command')->everyMinute();
+        $schedule->command('app:website-product-schedule')->everyMinute(); // website item / deal timing
 		$schedule->command('app:date-wise-stock-command')->dailyAt("12:00");
         $schedule->command('usage:generate-daily')->dailyAt("06:00");
         // $schedule->command('fbr:generate-monthly')->monthlyOn(1, '06:00');

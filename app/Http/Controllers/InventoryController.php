@@ -25,6 +25,7 @@ use Illuminate\Support\Facades\Session;
 use Illuminate\Http\Request;
 use App\Services\Inventory\BranchAvailabilityService;
 use App\Services\Inventory\WebsiteVisibilityService;
+use App\Services\Website\ProductScheduleService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Config;
@@ -106,6 +107,10 @@ class InventoryController extends Controller
                 $baBranches = [];
             }
         }
+        // Website timing badge
+        $wtSummaries = app(ProductScheduleService::class)->summaries(collect($inventories->items())->pluck('id')->map(fn ($id) => (int) $id)->all());
+        $wtReady = ProductScheduleService::ready();
+
         // if(Auth::user()->username == 'demoadmin'){
         //    return $inventories;
         // }
@@ -113,7 +118,7 @@ class InventoryController extends Controller
         // if (in_array(Auth::user()->username, ['fn1009'])) {
         //     return view('Inventory.inventory', compact('inventory', 'inventories', 'department', 'subdepartment', 'uom', 'branch', 'vendors', 'references', 'websites', 'tagsList', 'brandList'));
         // } else {
-            return view('v2.inventory.list', compact('inventory', 'inventories', 'department', 'subdepartment', 'uom', 'branch', 'vendors', 'references', 'websites', 'tagsList', 'brandList', 'baBranches', 'baCounts'));
+            return view('v2.inventory.list', compact('inventory', 'inventories', 'department', 'subdepartment', 'uom', 'branch', 'vendors', 'references', 'websites', 'tagsList', 'brandList', 'baBranches', 'baCounts', 'wtSummaries', 'wtReady'));
         // }
         // } else {
         //     $inventory = '';
@@ -907,7 +912,8 @@ class InventoryController extends Controller
     {
         if (!empty($request->website)) {
             foreach ($request->inventid as $productid) {
-                $existsProduct =  WebsiteProduct::where('website_id', '=', $request->website)->where('inventory_id', '=', $productid)->where('status', '=', 1)->count();
+                // 4 = linked, sirf website timing ke bahar chhupa — dobara link nahi (warna website pe do baar)
+                $existsProduct =  WebsiteProduct::where('website_id', '=', $request->website)->where('inventory_id', '=', $productid)->whereIn('status', WebsiteVisibilityService::ACTIVE)->count();
                 if ($existsProduct == 0) {
 
                     WebsiteProduct::create([
@@ -918,13 +924,14 @@ class InventoryController extends Controller
 
                     WebsiteProduct::where('website_id', '!=', $request->website)
                         ->where('inventory_id', $productid)
-                        ->where('status', 1)
+                        ->whereIn('status', WebsiteVisibilityService::ACTIVE)
                         ->update(['status' => 0, 'updated_at' => date("Y-m-d H:i:s")]);
 
                     // naya link = website pe dikhe; pehle ki chhupi link (koi bhi website) bekaar
                     WebsiteVisibilityService::clearHidden([$productid]);
                 }
             }
+            app(ProductScheduleService::class)->sync(array_map('intval', (array) $request->inventid)); // timing ke bahar → 4
             return response()->json('success', 200);
         } elseif (!empty($request->brand)) {
             foreach ($request->inventid as $productid) {
@@ -1532,6 +1539,7 @@ class InventoryController extends Controller
                 "inventory_id" => $request->id,
             ] + ($keepHidden ? ["status" => WebsiteVisibilityService::HIDDEN] : []));
             // }
+            app(ProductScheduleService::class)->sync([(int) $request->id]); // timing ke bahar → 4
         } else {
             WebsiteProduct::where("inventory_id", $request->id)->update(['status' => 0, 'updated_at' => date("Y-m-d H:i:s")]);
         }
@@ -1665,6 +1673,38 @@ class InventoryController extends Controller
         } catch (\RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
+    }
+
+    /** Website timing modal: ek product ki maujooda timing */
+    public function getWebsiteTiming(int $id, ProductScheduleService $schedule)
+    {
+        if (!ProductScheduleService::ready()) {
+            return response()->json(['message' => 'Website timing is not set up yet.'], 422);
+        }
+        $owned = DB::table('inventory_general')->where('id', $id)->where('company_id', session('company_id'))->exists();
+        if (!$owned) {
+            return response()->json(['message' => 'Product not found.'], 404);
+        }
+
+        return response()->json(['slots' => $schedule->slots([$id])[$id] ?? []]);
+    }
+
+    /** Website timing save (ek ya kai products); khali slots = timing hatao */
+    public function saveWebsiteTiming(Request $request, ProductScheduleService $schedule)
+    {
+        $request->validate([
+            'ids'   => 'required|array|min:1|max:5000',
+            'ids.*' => 'integer',
+            'slots' => 'present|array',
+        ]);
+
+        try {
+            $schedule->save($request->input('ids'), $request->input('slots', []), (int) session('company_id'));
+        } catch (\RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json(['ok' => true]);
     }
 
     /**S

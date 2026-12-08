@@ -129,6 +129,9 @@
                     <span id="selectedCount" class="mr-2 text-sm font-bold text-erp-ink">0 selected</span>
                     <button type="button" data-bulk="website" class="bulk-action rounded-lg border border-erp-line bg-white px-3 py-2 text-xs font-bold text-erp-text hover:border-erp">Link Website</button>
                     <button type="button" data-bulk="unlinkWebsite" class="bulk-action rounded-lg border border-erp-line bg-white px-3 py-2 text-xs font-bold text-erp-text hover:border-erp">Unlink Website</button>
+                    @if ($wtReady)
+                        <button type="button" data-bulk="websiteTiming" class="bulk-action rounded-lg border border-erp-line bg-white px-3 py-2 text-xs font-bold text-erp-text hover:border-erp">Website Timing</button>
+                    @endif
                     <button type="button" data-bulk="brand" class="bulk-action rounded-lg border border-erp-line bg-white px-3 py-2 text-xs font-bold text-erp-text hover:border-erp">Link Brand</button>
                     <button type="button" data-bulk="tags" class="bulk-action rounded-lg border border-erp-line bg-white px-3 py-2 text-xs font-bold text-erp-text hover:border-erp">Link Tags</button>
                     <button type="button" data-bulk="department" class="bulk-action rounded-lg border border-erp-line bg-white px-3 py-2 text-xs font-bold text-erp-text hover:border-erp">Department</button>
@@ -191,6 +194,11 @@
                                                     <span id="web-badge-{{ $item->id }}" class="rounded-md bg-sky-50 px-2 py-0.5 text-xs font-bold text-sky-700 ring-1 ring-sky-200" data-name="{{ $item->website_name }}">{{ $item->website_name }}</span>
                                                 @elseif (!empty($item->website_hidden_name))
                                                     <span id="web-badge-{{ $item->id }}" class="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-500 ring-1 ring-slate-200" data-name="{{ $item->website_hidden_name }}" title="Linked, hidden on website">{{ $item->website_hidden_name }} · hidden</span>
+                                                @endif
+                                                @if (!empty($wtSummaries[$item->id]))
+                                                    {{-- website timing: 4 = abhi waqt ke bahar (website pe nahi) --}}
+                                                    @php $wtOff = (int) ($item->website_link_status ?? 0) === 4; @endphp
+                                                    <span class="rounded-md px-2 py-0.5 text-xs font-bold ring-1 {{ $wtOff ? 'bg-slate-100 text-slate-500 ring-slate-200' : 'bg-emerald-50 text-emerald-700 ring-emerald-200' }}" title="Website timing{{ $wtOff ? ' (off right now)' : '' }}&#10;{{ $wtSummaries[$item->id]['title'] }}">{{ $wtOff ? 'Off now' : 'Timing' }} · {{ $wtSummaries[$item->id]['text'] }}</span>
                                                 @endif
                                                 @if (!empty($baCounts[$item->id]))
                                                     <span class="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-700 ring-1 ring-amber-200" title="POS branches where this product is on">POS {{ count($baBranches) - $baCounts[$item->id] }} / {{ count($baBranches) }} branches</span>
@@ -275,6 +283,9 @@
                                             <button type="button" class="block w-full rounded-md px-3 py-2 text-left text-xs font-bold text-erp-text hover:bg-slate-50" onclick="unlinkWebsite('{{ $item->id }}', '{{ $item->website_id }}')">Unlink Website</button>
                                         @elseif (!empty($item->website_hidden_id))
                                             <button type="button" class="block w-full rounded-md px-3 py-2 text-left text-xs font-bold text-erp-text hover:bg-slate-50" onclick="unlinkWebsite('{{ $item->id }}', '{{ $item->website_hidden_id }}')">Unlink Website</button>
+                                        @endif
+                                        @if ($wtReady && ($item->website_id != '' || !empty($item->website_hidden_id)))
+                                            <button type="button" class="block w-full rounded-md px-3 py-2 text-left text-xs font-bold text-erp-text hover:bg-slate-50" onclick="openWebsiteTiming(['{{ $item->id }}'], @js($item->product_name))">Website Timing</button>
                                         @endif
                                         <button type="button" class="block w-full rounded-md px-3 py-2 text-left text-xs font-bold text-erp-text hover:bg-slate-50" onclick="openUnlinkTags('{{ $item->id }}')">Unlink Tags</button>
                                         <button type="button" class="block w-full rounded-md px-3 py-2 text-left text-xs font-bold text-erp-text hover:bg-slate-50" onclick="generateSingleImage('{{ $item->id }}', this)">Generate Image</button>
@@ -571,6 +582,7 @@
             if (action === 'activate') return confirmPost('Activate selected products?', "{{ url('/multiple-active-invent') }}", { inventid: ids });
             if (action === 'inactive') return confirmPost('Mark selected products inactive?', "{{ url('/all_invent_remove') }}", { inventid: ids, statusid: 2 });
             if (action === 'delete') return confirmPost('Delete selected products permanently?', "{{ url('/all_invent_delete') }}", { inventid: ids });
+            if (action === 'websiteTiming') return openWebsiteTiming(ids, null);
             if (action === 'unlinkWebsite') return confirmPost('Unlink website for selected products?', "{{ route('all_product_unlink_website') }}", { product_id: ids });
         }
 
@@ -863,6 +875,164 @@
                 .catch(() => alert('Could not load the list of products missing images.'))
                 .finally(() => { this.disabled = false; });
         });
+
+        /*
+         * Website Timing: item / deal website pe sirf in waqton me, baaqi waqt bilkul ghayab
+         * (cron har minute website_products.status 1 ↔ 4). Do mode: roz wahi waqt, ya din ke
+         * hisaab se — din wale mode me jis din koi waqt nahi, us din poora din chhupa.
+         */
+        const WT_DAYS = { 1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat', 7: 'Sun' };
+        const WT_INPUT = 'w-32 rounded-lg border-erp-line text-sm shadow-sm focus:border-erp focus:ring-erp';
+        let wt = null;
+
+        function wtEmptyWeek() {
+            return { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [], 7: [] };
+        }
+
+        function wtList(key) {
+            return key === 'daily' ? wt.daily : wt.week[key];
+        }
+
+        function openWebsiteTiming(ids, name) {
+            wt = { ids: ids.map(Number), mode: 'daily', daily: [], week: wtEmptyWeek(), hasTiming: false };
+            openModal(name ? 'Website Timing: ' + name : 'Website Timing: ' + ids.length + ' products', '<div class="text-sm text-erp-mute">Loading...</div>', saveWebsiteTiming);
+
+            const load = ids.length === 1
+                ? fetch("{{ url('/inventory/website-timing') }}/" + encodeURIComponent(ids[0]), { headers: { 'Accept': 'application/json' } })
+                    .then(res => res.json().catch(() => ({})).then(data => {
+                        if (!res.ok) throw new Error(data.message || 'Could not load website timing.');
+                        return data;
+                    }))
+                : Promise.resolve({ slots: [] }); // bulk: nayi timing sab pe (purani hat jati hai)
+
+            load.then(data => {
+                const slots = Array.isArray(data.slots) ? data.slots : [];
+                wt.hasTiming = slots.length > 0;
+                if (slots.some(s => s.day !== null)) {
+                    wt.mode = 'week';
+                    slots.forEach(s => wt.week[s.day].push({ start: s.start, end: s.end }));
+                } else {
+                    wt.daily = slots.map(s => ({ start: s.start, end: s.end }));
+                }
+                if (!wt.daily.length) wt.daily.push({ start: '', end: '' });
+                renderWebsiteTiming();
+            }).catch(err => {
+                const box = document.createElement('div');
+                box.className = 'text-sm text-rose-700';
+                box.textContent = err.message;
+                document.getElementById('modalBody').replaceChildren(box);
+                modalSubmit = null;
+            });
+        }
+
+        function wtSlotRows(key) {
+            return wtList(key).map((s, i) => `
+                <div class="flex items-center gap-2">
+                    <input type="time" class="wt-time ${WT_INPUT}" data-key="${key}" data-i="${i}" data-f="start" value="${s.start}">
+                    <span class="text-xs text-erp-mute">to</span>
+                    <input type="time" class="wt-time ${WT_INPUT}" data-key="${key}" data-i="${i}" data-f="end" value="${s.end}">
+                    <button type="button" class="wt-del px-1 text-xs font-bold text-rose-600 hover:underline" data-key="${key}" data-i="${i}">Remove</button>
+                </div>`).join('')
+                + `<button type="button" class="wt-add text-xs font-bold text-erp hover:underline" data-key="${key}">+ Add time</button>`;
+        }
+
+        function renderWebsiteTiming() {
+            const daily = wt.mode === 'daily';
+            let html = `<div data-no-select2 class="space-y-4">
+                <p class="text-xs text-erp-mute">The item shows on the website only during these times and is fully hidden outside them. Changes reach the website within 1–3 minutes. An end time earlier than the start runs past midnight, e.g. 20:00 to 02:00.</p>`;
+            if (wt.ids.length > 1) {
+                html += `<p class="rounded-lg bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800 ring-1 ring-amber-200">This replaces the website timing of all ${wt.ids.length} selected products.</p>`;
+            }
+            html += `<div class="flex flex-wrap gap-x-5 gap-y-2 text-sm font-bold text-erp-ink">
+                    <label class="flex cursor-pointer items-center gap-2"><input type="radio" name="wtMode" value="daily" class="text-erp focus:ring-erp" ${daily ? 'checked' : ''}> Same time every day</label>
+                    <label class="flex cursor-pointer items-center gap-2"><input type="radio" name="wtMode" value="week" class="text-erp focus:ring-erp" ${daily ? '' : 'checked'}> Different by day</label>
+                </div>`;
+            if (daily) {
+                html += `<div class="space-y-2">${wtSlotRows('daily')}</div>`;
+            } else {
+                html += `<p class="text-xs text-erp-mute">A day with no time is hidden the whole day.</p>
+                    <div class="max-h-[45vh] space-y-2 overflow-y-auto pr-1">`;
+                Object.keys(WT_DAYS).forEach(d => {
+                    html += `<div class="rounded-lg border border-erp-line p-3">
+                        <div class="mb-2 flex items-center justify-between">
+                            <span class="text-sm font-bold text-erp-ink">${WT_DAYS[d]}</span>
+                            ${d === '1' ? '<button type="button" id="wtCopyMon" class="text-xs font-bold text-erp hover:underline">Copy Monday to all days</button>' : ''}
+                        </div>
+                        <div class="space-y-2">${wtSlotRows(d)}</div>
+                    </div>`;
+                });
+                html += `</div>`;
+            }
+            if (wt.hasTiming || wt.ids.length > 1) {
+                html += `<div class="border-t border-erp-line pt-3">
+                    <button type="button" id="wtRemove" class="text-xs font-bold text-rose-700 hover:underline">${wt.ids.length > 1 ? 'Remove timing from the selected products' : 'Remove timing (always show on website)'}</button>
+                </div>`;
+            }
+            html += `</div>`;
+
+            const body = document.getElementById('modalBody');
+            body.innerHTML = html;
+
+            body.querySelectorAll('input[name="wtMode"]').forEach(radio => radio.addEventListener('change', function () {
+                wt.mode = this.value;
+                const filled = list => list.some(s => s.start || s.end);
+                if (wt.mode === 'week' && !Object.values(wt.week).some(filled) && filled(wt.daily)) {
+                    // roz wala waqt har din me — phir din ke hisaab se badlo
+                    Object.keys(WT_DAYS).forEach(d => { wt.week[d] = wt.daily.filter(s => s.start || s.end).map(s => ({ ...s })); });
+                }
+                if (wt.mode === 'daily' && !wt.daily.length) wt.daily.push({ start: '', end: '' });
+                renderWebsiteTiming();
+            }));
+            body.querySelectorAll('.wt-time').forEach(input => input.addEventListener('input', function () {
+                wtList(this.dataset.key)[this.dataset.i][this.dataset.f] = this.value;
+            }));
+            body.querySelectorAll('.wt-del').forEach(button => button.addEventListener('click', function () {
+                wtList(this.dataset.key).splice(Number(this.dataset.i), 1);
+                renderWebsiteTiming();
+            }));
+            body.querySelectorAll('.wt-add').forEach(button => button.addEventListener('click', function () {
+                wtList(this.dataset.key).push({ start: '', end: '' });
+                renderWebsiteTiming();
+            }));
+            const copy = document.getElementById('wtCopyMon');
+            if (copy) copy.addEventListener('click', () => {
+                Object.keys(WT_DAYS).forEach(d => { if (d !== '1') wt.week[d] = wt.week[1].map(s => ({ ...s })); });
+                renderWebsiteTiming();
+            });
+            const remove = document.getElementById('wtRemove');
+            if (remove) remove.addEventListener('click', () => {
+                if (confirm('Remove website timing? The product(s) will show on the website at all times again.')) submitWebsiteTiming([]);
+            });
+        }
+
+        function saveWebsiteTiming() {
+            const slots = [];
+            const add = (list, day) => list.forEach(s => { if (s.start || s.end) slots.push({ day, start: s.start, end: s.end }); });
+            if (wt.mode === 'daily') {
+                add(wt.daily, null);
+            } else {
+                Object.keys(WT_DAYS).forEach(d => add(wt.week[d], Number(d)));
+            }
+            for (const s of slots) {
+                if (!s.start || !s.end) return alert('Enter both start and end time.');
+                if (s.start === s.end) return alert("Start and end time can't be the same.");
+            }
+            if (!slots.length) return alert('Add at least one time, or use "Remove timing".');
+            submitWebsiteTiming(slots);
+        }
+
+        function submitWebsiteTiming(slots) {
+            const button = document.getElementById('modalSave');
+            button.disabled = true;
+            post("{{ route('inventory.website-timing.save') }}", { ids: wt.ids, slots })
+                .then(async res => {
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) throw new Error(data.message || 'Could not save website timing.');
+                    window.location.reload();
+                })
+                .catch(err => alert(err.message || 'Could not save website timing.'))
+                .finally(() => { button.disabled = false; });
+        }
 
         function selectBulk(title, rows, valueKey, labelKey, submitter) {
             openModal(title, `<select id="modalValue" class="w-full rounded-lg border-erp-line text-sm shadow-sm focus:border-erp focus:ring-erp"><option value="">Select</option>${optionList(rows, valueKey, labelKey)}</select>`, () => {

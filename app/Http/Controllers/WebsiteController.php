@@ -370,7 +370,7 @@ class WebsiteController extends Controller
         }
 
         if ($request->mode == 'depart') {
-            return  InventoryDepartment::whereIn('department_id', DB::table('inventory_general')->whereIn('id', WebsiteProduct::where('website_id', $request->website)->where('status', 1)->pluck('inventory_id'))->pluck('department_id'))->get();
+            return  InventoryDepartment::whereIn('department_id', DB::table('inventory_general')->whereIn('id', WebsiteProduct::where('website_id', $request->website)->whereIn('status', [1, 4])->pluck('inventory_id'))->pluck('department_id'))->get();
         }
 
         if ($request->mode == 'subdepart') {
@@ -388,7 +388,7 @@ class WebsiteController extends Controller
         return DB::table('website_products')
             ->join('inventory_general', 'inventory_general.id', 'website_products.inventory_id')
             ->where('website_products.website_id', $request->id)
-            ->where('website_products.status', 1)
+            ->whereIn('website_products.status', [1, 4]) // 4 = website timing ke bahar, phir bhi linked
             ->when($request->department, function ($query) use ($request) {
                 return $query->where('inventory_general.department_id', $request->department);
             })

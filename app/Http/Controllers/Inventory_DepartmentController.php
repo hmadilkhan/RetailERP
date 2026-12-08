@@ -11,6 +11,7 @@ use App\Traits\MediaTrait;
 use App\Models\Inventory;
 use App\WebsiteProduct;
 use App\Services\Inventory\WebsiteVisibilityService;
+use App\Services\Website\ProductScheduleService;
 use App\Section;
 use Auth, File, Image, Session;
 
@@ -37,7 +38,7 @@ class Inventory_DepartmentController extends Controller
             ->where('status', 1)
             ->where('company_id', session('company_id'))
             ->with(['websiteProducts' => function ($query) {
-                $query->select('website_id', 'inventory_id')->where("website_products.status", 1)->groupBy("laravel_through_key"); // Select website_id and any other necessary fields
+                $query->select('website_id', 'inventory_id')->whereIn("website_products.status", WebsiteVisibilityService::ACTIVE)->groupBy("laravel_through_key"); // Select website_id and any other necessary fields
             }])
             ->withCount([
                 'inventoryProducts as product_count' => function ($query) {
@@ -678,7 +679,7 @@ class Inventory_DepartmentController extends Controller
             // Find inventories that are not already linked to the website
             $existingWebsiteProducts = WebsiteProduct::where('website_id', $websiteId)
                 ->whereIn('inventory_id', $inventoryIds)
-                ->where('status', 1)
+                ->whereIn('status', WebsiteVisibilityService::ACTIVE) // 4 = timing ke bahar, phir bhi linked
                 ->pluck('inventory_id')
                 ->toArray();
 
@@ -700,6 +701,7 @@ class Inventory_DepartmentController extends Controller
                 WebsiteProduct::insert($newWebsiteProducts->toArray());
                 // isi website pe pehle chhupe the → ab naya link dikhta hai, purani chhupi row bekaar
                 WebsiteVisibilityService::clearHidden($newInventoryIds->values()->all(), (int) $websiteId);
+                app(ProductScheduleService::class)->sync($newInventoryIds->values()->map(fn ($id) => (int) $id)->all());
             }
 
             return response()->json('Success!', 200);
@@ -708,7 +710,7 @@ class Inventory_DepartmentController extends Controller
         if ($statusCode === 'unlink') {
             // Unlink inventories from the website by marking them as inactive (website pe chhupe (3) bhi)
             $updated = WebsiteProduct::whereIn('inventory_id', $inventoryIds)
-                ->whereIn('status', [1, WebsiteVisibilityService::HIDDEN])
+                ->whereIn('status', [1, WebsiteVisibilityService::HIDDEN, ProductScheduleService::SCHEDULE_OFF])
                 ->update(['status' => 0, 'updated_at' => now()]);
 
             if ($updated) {

@@ -153,6 +153,16 @@ Ye bugs client ko **ghalat financial numbers** de rahe hain. Feature gap nahi, r
 
 **Andaza:** BA.1–BA.4 ~2 din, BA.5–BA.7 ~1 din — BA.0 ke nateeje (POS app badlav) ke ilawa.
 
+## Website Item Timing — item / deal website pe sirf kuch waqt (2026-12-08)
+
+> Plan se bahar (customer request): website pe items / deals sirf 12–3 ya 8–12 jaise waqt me. Faisle user ne 2026-12-08 ko diye: **roz wala aur din ke hisaab wala dono**; waqt ke bahar **bilkul ghayab** (sirf "available nahi" nahi).
+
+- [x] **WT.1 Data + cron** — `website_product_schedules` (product, `day` NULL = roz / 1 Mon … 7 Sun, `start_time`, `end_time`; end <= start = aadhi raat ke paar). Ek product ki rows ya sab roz ya sab din wali; din wale mode me jis din row nahi us din chhupa. `App\Services\Website\ProductScheduleService` + `app:website-product-schedule` (har minute, state-based): waqt ke bahar `website_products.status` 1 → **4**, andar 4 → 1, timing hate to 4 → 1. Sabify API / Next.js sites me koi badlav nahi (wo sirf status 1 padhte hain); deal bhi product hai, wahi chalta hai.
+- [x] **WT.2 Purane raaste** — status 4 = linked: `WebsiteVisibilityService` (`ACTIVE` = [1, 4]; Hide 4 → 3, Show ke baad timing dobara), bulk / department Link Website dobara row nahi banata (warna website pe do baar), department unlink 4 bhi 0, product edit save / link ke baad foran sync, admin lists (`getWebsite_prod`, department website) 4 bhi ginte. Haath se chhupa (3) cron nahi chhedta.
+- [x] **WT.3 UI** — product list: "More" → Website Timing (website linked product), bulk "Website Timing" (sab selected pe nayi timing), badge "Timing · 12:00–15:00" / "Off now · …"; modal: roz / din ke hisaab, Copy Monday, Remove timing.
+- [ ] **WT.4 Deploy** — migration `2026_12_08_100000_create_website_product_schedules_table` (sirf `--path`), cron Kernel me (live crontab `schedule:run` pehle se). Website pe 1–3 min der (API cache 60 s + site cache).
+- **Khula:** cart me pehle se pada item waqt ke baad bhi order ho sakta hai (Sabify `generateOrder` website_products check nahi karta) — zaroorat ho to wahan check. Waqt server timezone (Asia/Karachi) me — bahar ke mulk ki company ke liye farq.
+
 ## AI Sales Assistant — sales overview + bikri badhane ke mashware (plan, 2026-11-30)
 
 > Plan se bahar ka feature (user request). Design ssis project (`/home/mak/ssis/backend`, Phase 10 "Demo guide") ke agent se liya — wahan ka model / turn runner / SSE / conversation / limits / tests port karne hain. Faisle user ne 2026-11-30 ko confirm kiye.

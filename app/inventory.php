@@ -251,8 +251,9 @@ class inventory extends Model
             ->join('inventory_product_mode', 'inventory_product_mode.product_mode_id', '=', 'invent.product_mode')
             ->join('inventory_price', 'inventory_price.product_id', '=', 'invent.id')
             ->leftJoin('website_products', function ($join) {
+                // 4 = linked, sirf website timing ke bahar chhupa
                 $join->on('website_products.inventory_id', '=', 'invent.id')
-                    ->where('website_products.status', '=', 1);
+                    ->whereIn('website_products.status', [1, 4]);
             })
             ->leftJoin("website_details", 'website_details.id', 'website_products.website_id')
             ->leftJoin("inventory_stock", 'inventory_stock.product_id', '=', 'invent.id')
@@ -345,8 +346,9 @@ class inventory extends Model
             ->join('inventory_product_mode', 'inventory_product_mode.product_mode_id', '=', 'invent.product_mode')
             ->join('inventory_price', 'inventory_price.product_id', '=', 'invent.id')
             ->leftJoin('website_products', function ($join) {
+                // 4 = linked, sirf website timing ke bahar chhupa
                 $join->on('website_products.inventory_id', '=', 'invent.id')
-                    ->where('website_products.status', '=', 1);
+                    ->whereIn('website_products.status', [1, 4]);
             })
             ->leftJoin("website_details", 'website_details.id', 'website_products.website_id')
 
@@ -389,7 +391,7 @@ class inventory extends Model
             ->select(
                 'invent.*', 'u.name', 'cu.name as cuom_name', 'cu2.name as cuom2_name', 'pu.name as pack_uom_name', 'dept.department_name', 'sdept.sub_depart_name', 'inventory_product_mode.product_name as category', 'inventory_price.*', 'invent.image as product_image', 'invent.url as product_image_url',
                 DB::raw('(SELECT SUM(s.balance) FROM inventory_stock s WHERE s.product_id = invent.id AND s.branch_id IN (' . $stockBranches . ')) As stock'),
-                'website_details.id as website_id', 'website_details.name as website_name',
+                'website_details.id as website_id', 'website_details.name as website_name', 'website_products.status as website_link_status',
                 // website pe linked magar chhupa (website_products.status 3) — Channels ka Website toggle
                 DB::raw('(SELECT wph.website_id FROM website_products wph WHERE wph.inventory_id = invent.id AND wph.status = 3 ORDER BY wph.id DESC LIMIT 1) as website_hidden_id'),
                 DB::raw('(SELECT wdh.name FROM website_products wph JOIN website_details wdh ON wdh.id = wph.website_id WHERE wph.inventory_id = invent.id AND wph.status = 3 ORDER BY wph.id DESC LIMIT 1) as website_hidden_name'),
