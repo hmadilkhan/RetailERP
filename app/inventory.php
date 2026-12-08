@@ -357,10 +357,9 @@ class inventory extends Model
             // Ab sab per-product subquery / EXISTS se.
             ->where(function ($query) use ($code, $name, $dept, $sdept, $retail_price, $ref, $nonstock, $ids, $stockBranches, $disabledInBranch) {
 
-                if ($nonstock == 0) {
-                    // Sirf wo products jin ka in branches me koi lot hai (pehle wala inner-join filter)
-                    $query->whereRaw('EXISTS (SELECT 1 FROM inventory_stock s2 WHERE s2.product_id = invent.id AND s2.branch_id IN (' . $stockBranches . '))');
-                }
+                // Default (Active / Inactive) me saare products — pehle sirf wo jin ka in branches me koi lot ho
+                // (restaurant: menu items / deals ka stock nahi → poori list khali, company 141). Non-stock (koi lot
+                // nahi) list me stock NULL → "Non-stock" chip; neeche wala checkbox sirf unhe filter karta hai.
 
                 if (!empty($code)) {
                     $query->where('invent.item_code', 'like', '%' . $code . '%');

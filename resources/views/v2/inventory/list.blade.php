@@ -181,7 +181,7 @@
                                     <div class="flex min-w-[17rem] items-center gap-3">
                                         <a id="thumb-link-{{ $item->id }}" href="{{ $imageUrl }}" target="_blank" class="relative shrink-0">
                                             <img id="thumb-{{ $item->id }}" class="h-11 w-11 rounded-lg object-cover ring-1 ring-slate-200" src="{{ $imageUrl }}" alt="{{ $item->product_name }}">
-                                            <span class="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 border-white {{ ($item->stock ?? 0) > 0 ? 'bg-emerald-500' : 'bg-rose-500' }}"></span>
+                                            <span class="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 border-white {{ is_null($item->stock) ? 'bg-slate-300' : (($item->stock ?? 0) > 0 ? 'bg-emerald-500' : 'bg-rose-500') }}"></span>
                                         </a>
                                         <div class="min-w-0">
                                             <div class="truncate font-bold text-erp-ink">{{ $item->product_name }}</div>
@@ -222,9 +222,14 @@
                                     </div>
                                 </td>
                                 <td class="px-4 py-3 text-right">
-                                    <div class="inline-flex min-w-[5rem] justify-center rounded-md {{ ($item->stock ?? 0) > 0 ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-rose-50 text-rose-700 ring-rose-200' }} px-2.5 py-1.5 font-black ring-1">
-                                        {{ number_format((float) ($item->stock ?? 0), 2) }}
-                                    </div>
+                                    @if (is_null($item->stock))
+                                        {{-- koi stock entry nahi (in branches me kabhi stock nahi aaya) --}}
+                                        <div class="inline-flex min-w-[5rem] justify-center rounded-md bg-slate-100 px-2.5 py-1.5 text-xs font-bold uppercase tracking-wider text-slate-500 ring-1 ring-slate-200" title="No stock entry for this product in your branches">Non-stock</div>
+                                    @else
+                                        <div class="inline-flex min-w-[5rem] justify-center rounded-md {{ ($item->stock ?? 0) > 0 ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-rose-50 text-rose-700 ring-rose-200' }} px-2.5 py-1.5 font-black ring-1">
+                                            {{ number_format((float) ($item->stock ?? 0), 2) }}
+                                        </div>
+                                    @endif
                                     @php $uomRate = \App\Helpers\custom_helper::uomRateLabel($item->weight_qty ?? 0, $item->name ?? '', $item->cuom_name ?? null, $item->weight_qty2 ?? null, $item->cuom2_name ?? null, $item->pack_qty ?? null, $item->pack_uom_name ?? null); @endphp
                                     <div class="mt-1 text-xs text-erp-mute">{{ $item->name ?? '-' }}@if ($uomRate) ({{ $uomRate }})@endif</div>
                                     @if ($uomRate)
