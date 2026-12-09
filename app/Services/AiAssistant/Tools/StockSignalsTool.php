@@ -17,7 +17,8 @@ class StockSignalsTool extends GrowthTool
         return 'Stock problems that cost sales or tie up money, per branch, from current stock and the last sales_days of sales (ending today): '
             .'products that sold but are out of stock now (lost sales), products that will run out within 7 days at their pace, '
             .'slow movers (stock on hand but no sale in sales_days, with its value at cost), and stock expired or expiring within 30 days. '
-            .'stock_tracking says whether the business keeps real stock at all (services such as laundry, and placeholder stock, do not).';
+            .'stock_tracking says whether the business keeps real stock at all (services such as laundry, and placeholder stock, do not). '
+            .'For a business that sells services (About the business) it reports no stock: there is none to run out.';
     }
 
     protected function properties(): array
@@ -32,6 +33,17 @@ class StockSignalsTool extends GrowthTool
     public function run(AssistantUser $user, array $input): string
     {
         $branches = self::branches($user, $input);
+
+        // A laundry's "Blanket" is a washing service: its stock figure means nothing.
+        if ($this->availability->sellsServices($user->companyId)) {
+            return self::json([
+                'stock_applies' => false,
+                'note' => 'This business sells services (see About the business): its items are services, not goods, so there is no stock to run out, sit unsold or expire, '
+                    .'whatever stock figures the system holds for them. Do not report stock levels or call an item low / out of stock; say stock does not apply here. '
+                    .'For demand, use top_products, product_movers or forecast.',
+            ]);
+        }
+
         $days = self::int($input, 'sales_days', 30, 14, 90);
         $limit = self::int($input, 'limit', 10, 1, 25);
         $to = CarbonImmutable::now('Asia/Karachi')->startOfDay();

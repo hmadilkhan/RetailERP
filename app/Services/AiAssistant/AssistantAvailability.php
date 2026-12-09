@@ -74,6 +74,20 @@ class AssistantAvailability
     }
 
     /** receipt = sales_receipts.date, opening = the shift's date (sales_opening.date). */
+    /**
+     * The business sells services, not goods (laundry, dry cleaning, salon,
+     * tailoring, repair), as the super admin wrote under "About the business".
+     * Its items then carry no meaningful stock: Snowhite's "Blanket" showed 1
+     * in stock against 4.9 a day and the assistant called it running out
+     * (2026-12-09) — it is a blanket-washing service.
+     */
+    public function sellsServices(int $companyId): bool
+    {
+        $note = (string) $this->setting($companyId)?->business_note;
+
+        return $note !== '' && preg_match('/\b(laundry|laundries|dry[\s-]?clean\w*|salon|parlou?r|tailor\w*|repairs?|car[\s-]?wash|(cleaning|washing) services?|products are (\w+\s)?services|sells? services|service business)\b/i', $note) === 1;
+    }
+
     public function dateBasis(int $companyId): string
     {
         $basis = $this->setting($companyId)?->date_basis;

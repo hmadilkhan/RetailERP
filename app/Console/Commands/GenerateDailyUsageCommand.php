@@ -5,7 +5,8 @@ namespace App\Console\Commands;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Arr;
-use App\Report;
+// File app/report.php, class `report`: Linux autoload is case-sensitive (App\Report failed every day from 2026-02-16).
+use App\report;
 use Exception;
 
 class GenerateDailyUsageCommand extends Command
@@ -27,7 +28,7 @@ class GenerateDailyUsageCommand extends Command
                 return;
             }
 
-            $report = new Report();
+            $report = new report();
             $to = $from;
 
             foreach ($permissions as $permission) {
@@ -83,7 +84,7 @@ class GenerateDailyUsageCommand extends Command
             }
 
             $this->info('Daily usage generated successfully.');
-        } catch (Exception $e) {
+        } catch (\Throwable $e) {
             $this->logError(null, null, null, null, 'COMMAND_EXECUTION_ERROR', $e->getMessage(), $e->getTraceAsString(), $from);
             $this->error("Command execution failed: {$e->getMessage()}");
         }

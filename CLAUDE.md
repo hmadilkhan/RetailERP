@@ -63,6 +63,7 @@ Multi-tenant retail / restaurant ERP: multi-company, multi-branch, POS + invento
 - **Livewire full page:** `->layout('layouts.master-tailwind')`; pagination `->links()` / `livewire::*` (`pagination::*` nahi).
 - **`master-tailwind`:** Alpine **alag se mat daalo** (Livewire laata hai); sidebar plain JS (Alpine block ho to bhi chale); har `<select>` khud select2 (`partials/v2-select2-script`) — listener `addEventListener('change')` ya jQuery `.on('change')`, khud select2 lagane ki zaroorat nahi; `.no-select2` se bahar.
 - **Login:** custom logic (`username` field, session `company_id` / `branch` / `roleId`, `user_authentication` row) `Auth/LoginController` me — live ka `vendor/laravel/ui/.../AuthenticatesUsers.php` bhi haath se badla hua hai (purana tareeqa), vendor pe bharosa mat karo. Local login bhi live DB me `user_authentication` row likhta hai.
+- **Class naam ka case:** live Linux pe autoload case-sensitive — legacy files chhote harf me (`app/report.php` = `App\report`, `App\order` …); `App\Report` likha to "Class not found" (usage cron 10 mahine fail raha).
 - **Accounting manual run:** Posting Rules ka "Post Now", local tinker / command nahi.
 - Customer ledger screen (`v2/customer/ledger`) ki Debit / Credit headings ulti; company 120 isi hisaab se likhti hai (`accounting_settings.customer_ledger_reversed`).
 

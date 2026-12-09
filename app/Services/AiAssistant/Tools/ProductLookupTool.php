@@ -2,6 +2,7 @@
 
 namespace App\Services\AiAssistant\Tools;
 
+use App\Services\AiAssistant\AssistantAvailability;
 use App\Services\AiAssistant\AssistantUser;
 use App\Services\AiAssistant\GrowthInsightService;
 
@@ -14,7 +15,7 @@ class ProductLookupTool extends LookupTool
     {
         return 'Find products of this company by name, item code or barcode, and give each one\'s department, unit, prices (retail, wholesale, online, discount price) '
             .'and the stock on hand in each branch this login sees (with the nearest expiry date where batches have one). '
-            .'Prices are the company\'s; the POS can have a branch price of its own.';
+            .'Prices are the company\'s; the POS can have a branch price of its own. A business that sells services (laundry and the like) gets prices only, no stock.';
     }
 
     protected function properties(): array
@@ -69,6 +70,7 @@ class ProductLookupTool extends LookupTool
             return self::json(['products' => [], 'note' => "No product of this company matches \"{$query}\"."]);
         }
 
+        $services = app(AssistantAvailability::class)->sellsServices($user->companyId);
         $more = count($products) > $limit;
         $products = array_slice($products, 0, $limit);
         $ids = self::ids(array_map(fn ($p) => (int) $p->id, $products));
@@ -90,9 +92,9 @@ class ProductLookupTool extends LookupTool
             GROUP BY product_id, branch_id"))->groupBy('product_id');
 
         return self::json([
-            'products' => collect($products)->map(function ($p) use ($prices, $stock, $user) {
+            'products' => collect($products)->map(function ($p) use ($prices, $stock, $user, $services) {
                 $price = $prices->get($p->id);
-                $rows = $stock->get($p->id, collect());
+                $rows = $services ? collect() : $stock->get($p->id, collect());
 
                 return array_filter([
                     'product_id' => (int) $p->id,
@@ -107,16 +109,17 @@ class ProductLookupTool extends LookupTool
                         'online' => (float) $price->online_price ? self::money($price->online_price) : null,
                         'discount_price' => (float) $price->discount_price ? self::money($price->discount_price) : null,
                     ], fn ($v) => $v !== null) : null,
-                    'stock' => $rows->map(fn ($s) => array_filter([
+                    'stock' => $services ? null : ($rows->map(fn ($s) => array_filter([
                         'branch' => self::branchName($user, $s->branch_id),
                         'qty' => (bool) $s->unlimited && (float) $s->qty == 0.0 ? 'not tracked (unlimited)' : round((float) $s->qty, 2),
                         'nearest_expiry' => $s->expiry ? substr((string) $s->expiry, 0, 10) : null,
-                    ], fn ($v) => $v !== null))->values()->all() ?: 'no stock record in these branches',
-                    'total_qty' => round((float) $rows->sum('qty'), 2),
+                    ], fn ($v) => $v !== null))->values()->all() ?: 'no stock record in these branches'),
+                    'total_qty' => $services ? null : round((float) $rows->sum('qty'), 2),
                     'link' => $p->slug ? '/edit-invent/'.$p->slug : null,
                 ], fn ($v) => $v !== null && $v !== '');
             })->all(),
             'more_match' => $more ? 'More products match: give more of the name, or the code.' : null,
+            'note' => $services ? 'This business sells services (About the business): items are services, so no stock is given; do not talk about their stock.' : null,
         ]);
     }
 }

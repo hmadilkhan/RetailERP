@@ -60,7 +60,7 @@
                 <textarea wire:model="businessNote" rows="2" maxlength="500"
                           placeholder="e.g. Laundry and dry cleaning: products are cleaning services, orders are delivered a few days after booking."
                           class="mt-2 w-full rounded-lg border-erp-line text-sm shadow-sm focus:border-erp focus:ring-erp"></textarea>
-                <span class="mt-1 block text-xs text-erp-mute">The assistant reads this so its advice fits the business. Empty = it only knows the package (retail / restaurant).</span>
+                <span class="mt-1 block text-xs text-erp-mute">The assistant reads this so its advice fits the business. Empty = it only knows the package (retail / restaurant). If the business sells services (laundry, dry cleaning, salon, tailoring, repair), say so here: the assistant then does not talk about stock.</span>
                 @error('businessNote') <span class="mt-1 block text-xs font-semibold text-rose-600">{{ $message }}</span> @enderror
             </label>
         </div>
