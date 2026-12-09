@@ -161,7 +161,7 @@ Ye bugs client ko **ghalat financial numbers** de rahe hain. Feature gap nahi, r
 - [x] **WT.2 Purane raaste** — status 4 = linked: `WebsiteVisibilityService` (`ACTIVE` = [1, 4]; Hide 4 → 3, Show ke baad timing dobara), bulk / department Link Website dobara row nahi banata (warna website pe do baar), department unlink 4 bhi 0, product edit save / link ke baad foran sync, admin lists (`getWebsite_prod`, department website) 4 bhi ginte. Haath se chhupa (3) cron nahi chhedta.
 - [x] **WT.3 UI** — product list: "More" → Website Timing (website linked product), bulk "Website Timing" (sab selected pe nayi timing), badge "Timing · 12:00–15:00" / "Off now · …"; modal: roz / din ke hisaab, Copy Monday, Remove timing.
 - [x] **WT.4 Deploy** (2026-12-08, `21a57ccd`; cron `schedule:list` me, table bana, status 4 = 0) — migration `2026_12_08_100000_create_website_product_schedules_table` (sirf `--path`), cron Kernel me (live crontab `schedule:run` pehle se). Website pe 1–3 min der (API cache 60 s + site cache).
-- [x] **WT.5 Cart check (2026-12-08)** — Sabify `generateOrder`: cart ka koi item is website pe status 4 ho to order nahi (422 `{status:false, message, unavailable_items}`).
+- [x] **WT.5 Cart check (2026-12-08)** — Sabify `generateOrder`: cart ka koi item is website pe status 4 (timing ke bahar) ya 3 (Website toggle off) ho — aur usi website pe chalu 1 row na ho — to order nahi (422 `{status:false, message, unavailable_items, unavailable_products:[{id,name}]}`; 3 wala 2026-12-09).
 - **Khula:** waqt server timezone (Asia/Karachi) me — bahar ke mulk ki company ke liye farq.
 
 ## Stock Opening — Products list se (2026-12-08)
