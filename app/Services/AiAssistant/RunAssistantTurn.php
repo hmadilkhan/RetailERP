@@ -22,6 +22,12 @@ use Throwable;
  * up to max_tool_rounds. The turn ends with offer_replies (message + follow-up
  * buttons) or plain text.
  *
+ * Page tools (navigate, highlight, click, read_page — AI.7) run in the
+ * person's browser: the step ends with a `tools` event, the browser runs them
+ * (a navigate reloads the page and carries on there) and sends the results as
+ * the next step. When the turn also offered replies the results are only
+ * recorded ("deferred"): the message is the answer, the page opens after it.
+ *
  * Hostinger kills a request at about 120 s, so no new model call starts after
  * request_budget_seconds: the answered tools are saved, a `continue` event
  * tells the browser to ask for the next step, and that step carries on from
@@ -43,7 +49,7 @@ class RunAssistantTurn
     ) {}
 
     /**
-     * @param  array{text?: ?string, continue?: bool, date_basis?: ?string, voice?: ?string}  $input
+     * @param  array{text?: ?string, continue?: bool, date_basis?: ?string, voice?: ?string, tool_results?: array<int, array{id: string, content: string, is_error?: bool}>, page?: array{path?: ?string, title?: ?string}}  $input
      * @param  Closure(string, array<string, mixed>): void  $emit  sends an event to the browser as it happens
      */
     public function handle(AiConversation $conversation, AssistantUser $user, array $input, Closure $emit, ?float $startedAt = null): void
@@ -55,6 +61,7 @@ class RunAssistantTurn
         $maxRounds = (int) config('ai_assistant.max_tool_rounds');
         $rounds = $text === null ? $conversation->toolRounds() + 1 : 0;
         $content = $this->incoming($conversation, $user, $text, $input, $rounds > $maxRounds);
+        $browser = [];
         // Where the person's message lands in the stored conversation (for the Urdu script rewrite).
         $theirs = count($conversation->messages ?? []);
         $system = $this->prompt->system($user);
@@ -113,6 +120,16 @@ class RunAssistantTurn
                 $state = $this->runTools($user, $calls, $state, $emit);
             }
 
+            $offer = collect($calls)->last(fn (array $call) => $call['name'] === AssistantTools::OFFER_REPLIES);
+
+            // Page tools not already turned down here go to the browser.
+            $browser = $live ? array_values(array_filter($calls, fn (array $call) => in_array($call['name'], AssistantTools::PAGE_TOOLS, true)
+                && ! isset($state['answered'][$call['id']]))) : [];
+
+            if ($browser !== []) {
+                $state['browser'] = ['ids' => array_column($browser, 'id'), 'deferred' => $offer !== null];
+            }
+
             $conversation->messages = $messages;
             $conversation->state = $state;
             // The person's own messages count; tool rounds do not.
@@ -120,10 +137,9 @@ class RunAssistantTurn
             $conversation->save();
             $first = false;
 
-            $offer = collect($calls)->last(fn (array $call) => $call['name'] === AssistantTools::OFFER_REPLIES);
             $lookups = array_filter($calls, fn (array $call) => $call['name'] !== AssistantTools::OFFER_REPLIES);
 
-            if (! $live || $lookups === [] || $offer !== null) {
+            if (! $live || $lookups === [] || $offer !== null || $browser !== []) {
                 break;
             }
 
@@ -140,6 +156,11 @@ class RunAssistantTurn
             }
 
             $content = $this->incoming($conversation, $user, null, [], $rounds > $maxRounds);
+        }
+
+        // The browser runs these once the step is done (a navigate reloads the page).
+        if ($browser !== []) {
+            $emit('tools', ['tools' => $browser, 'deferred' => $offer !== null]);
         }
 
         // The offer's message is the answer; it streamed out of the call as it
@@ -208,6 +229,21 @@ class RunAssistantTurn
     {
         foreach ($calls as $call) {
             if ($call['name'] === AssistantTools::OFFER_REPLIES) {
+                continue;
+            }
+
+            // Page tools run in the browser; a page this login may not open is
+            // turned down here, before the browser is asked.
+            if (in_array($call['name'], AssistantTools::PAGE_TOOLS, true)) {
+                if ($call['name'] === AssistantTools::NAVIGATE) {
+                    $page = is_string($call['input']['page'] ?? null) ? $call['input']['page'] : '';
+                    $refusal = rescue(fn () => PageAccess::refusal($user, $page), 'That page could not be checked; it was not opened.');
+
+                    if ($refusal !== null) {
+                        $state['answered'][$call['id']] = ['content' => $refusal, 'is_error' => true];
+                    }
+                }
+
                 continue;
             }
 
@@ -288,6 +324,9 @@ class RunAssistantTurn
     private function incoming(AiConversation $conversation, AssistantUser $user, ?string $text, array $input, bool $overLimit): array
     {
         $answered = $conversation->answered();
+        // What the browser sends back for the page tools it was asked to run.
+        $owed = $conversation->state['browser']['ids'] ?? [];
+        $results = collect($input['tool_results'] ?? [])->filter(fn ($r) => in_array($r['id'] ?? null, $owed, true))->keyBy('id');
         $content = [];
 
         foreach ($conversation->pendingTools() as $call) {
@@ -297,13 +336,23 @@ class RunAssistantTurn
                 continue;
             }
 
-            $content[] = isset($answered[$call['id']])
-                ? ['type' => 'tool_result', 'tool_use_id' => $call['id'], 'content' => $answered[$call['id']]['content'], 'is_error' => $answered[$call['id']]['is_error']]
-                : ['type' => 'tool_result', 'tool_use_id' => $call['id'], 'content' => 'Not run: the person wrote again before this ran.', 'is_error' => true];
+            if (isset($answered[$call['id']])) {
+                $content[] = ['type' => 'tool_result', 'tool_use_id' => $call['id'], 'content' => $answered[$call['id']]['content'], 'is_error' => $answered[$call['id']]['is_error']];
+
+                continue;
+            }
+
+            $result = $results->get($call['id']);
+
+            $content[] = $result
+                ? ['type' => 'tool_result', 'tool_use_id' => $call['id'], 'content' => Str::limit((string) $result['content'], (int) config('ai_assistant.max_snapshot_chars', 7000), '… [cut]') ?: '(empty)', 'is_error' => (bool) ($result['is_error'] ?? false)]
+                : ['type' => 'tool_result', 'tool_use_id' => $call['id'], 'content' => in_array($call['name'], AssistantTools::PAGE_TOOLS, true)
+                    ? 'No result came back from the browser (the person may have left the page or written first); assume it did not happen.'
+                    : 'Not run: the person wrote again before this ran.', 'is_error' => true];
         }
 
         if ($overLimit) {
-            $content[] = ['type' => 'text', 'text' => 'You have called the data tools several times in a row. Answer the person now with what you have, without calling another data tool.'];
+            $content[] = ['type' => 'text', 'text' => 'You have called tools several times in a row. Answer the person now with what you have, without calling another tool.'];
         }
 
         if ($text !== null) {
@@ -328,7 +377,11 @@ class RunAssistantTurn
                 default => '',
             };
 
-            $content[] = ['type' => 'text', 'text' => TranscriptView::MARKER."{$now->format('D j M Y, H:i')} Pakistan time. Date basis selected in the chat: {$basis}.{$voice}]"];
+            $path = Str::limit(trim((string) ($input['page']['path'] ?? '')), 300, '');
+            $title = Str::limit(trim((string) ($input['page']['title'] ?? '')), 150, '');
+            $where = $path !== '' ? " The person is on page {$path}".($title !== '' ? " — \"{$title}\"" : '').'.' : '';
+
+            $content[] = ['type' => 'text', 'text' => TranscriptView::MARKER."{$now->format('D j M Y, H:i')} Pakistan time. Date basis selected in the chat: {$basis}.{$where}{$voice}]"];
             $content[] = ['type' => 'text', 'text' => $text];
         }
 

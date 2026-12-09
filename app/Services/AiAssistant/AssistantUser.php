@@ -18,6 +18,7 @@ final class AssistantUser
     /**
      * @param  array<int, int>  $branchIds  branches this login may see (order::allowedBranchIds)
      * @param  array<int, string>  $branchNames  branch_id => name, for the same branches
+     * @param  array<string, string>  $menu  the sidebar pages this login has: path => title (MenuPages)
      */
     public function __construct(
         public readonly int $userId,
@@ -28,6 +29,7 @@ final class AssistantUser
         public readonly string $companyName,
         public readonly array $branchIds,
         public readonly array $branchNames,
+        public readonly array $menu = [],
     ) {}
 
     /** The signed-in user, from the session (the same values every other screen uses). */
@@ -50,6 +52,8 @@ final class AssistantUser
             (string) (DB::table('company')->where('company_id', $companyId)->value('name') ?? ''),
             $branchIds,
             $branchNames,
+            // A broken menu must not stop the chat: the assistant then only cannot open pages.
+            rescue(fn () => MenuPages::forSession(), [], true),
         );
     }
 

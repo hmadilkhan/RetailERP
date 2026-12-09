@@ -36,6 +36,8 @@ class AiAssistantController extends Controller
             'messages' => $conversation ? TranscriptView::of($conversation) : [],
             'replies' => $conversation?->offeredReplies(),
             'continue' => (bool) $conversation?->waitsToContinue(),
+            // Page tools the browser was asked to run and has not answered (AI.7).
+            'waits_for_page' => (bool) $conversation?->waitsForPage(),
             'date_basis' => $this->availability->dateBasis((int) session('company_id')),
         ]]);
     }
@@ -46,7 +48,8 @@ class AiAssistantController extends Controller
      * `tool` (a data tool is running — for a status line), `replies`
      * (follow-up buttons), `table` / `chart`, `heard` (the person's spoken
      * words in Urdu script), `continue` (send `continue: true` for the next
-     * step), `done`, `error`.
+     * step), `tools` (page tools for the browser to run, then send their
+     * `tool_results`), `done`, `error`.
      */
     public function send(Request $request): StreamedResponse|JsonResponse
     {
@@ -59,6 +62,14 @@ class AiAssistantController extends Controller
             'date_basis' => ['nullable', 'in:'.implode(',', AiAssistantSetting::DATE_BASES)],
             // The person spoke: the reply is read aloud in this language.
             'voice' => ['nullable', 'in:ur,en'],
+            // What the browser's page tools found (AI.7), and where the person is.
+            'tool_results' => ['nullable', 'array', 'max:10'],
+            'tool_results.*.id' => ['required', 'string', 'max:200'],
+            'tool_results.*.content' => ['required', 'string', 'max:40000'],
+            'tool_results.*.is_error' => ['nullable', 'boolean'],
+            'page' => ['nullable', 'array'],
+            'page.path' => ['nullable', 'string', 'max:500'],
+            'page.title' => ['nullable', 'string', 'max:300'],
         ]);
 
         $companyId = (int) session('company_id');
@@ -67,8 +78,30 @@ class AiAssistantController extends Controller
         $typed = filled($input['text'] ?? null);
 
         if (! $typed) {
-            // Only a turn that stopped for time can be carried on without words.
-            if (! ($input['continue'] ?? false) || ! $conversation?->waitsToContinue()) {
+            $results = $input['tool_results'] ?? [];
+
+            // The page tools of a turn that already answered: their results are
+            // kept for the person's next message, and no model call is made.
+            if ($results !== [] && $conversation?->waitsForPage() && $conversation->pageDeferred()) {
+                $lock = Cache::lock("ai-assistant:{$companyId}:{$userId}", 10);
+
+                if ($lock->get()) {
+                    try {
+                        $conversation->refresh()->waitsForPage() && $conversation->recordPageResults($results);
+                    } finally {
+                        $lock->release();
+                    }
+                }
+
+                return response()->json(['data' => ['recorded' => true]]);
+            }
+
+            // Otherwise only a turn waiting for its page tools, or one that
+            // stopped for time, carries on without words.
+            $carries = ($results !== [] && $conversation?->waitsForPage())
+                || (($input['continue'] ?? false) && $conversation?->waitsToContinue());
+
+            if (! $carries) {
                 return $this->refuse(422, 'Type a message first.');
             }
 

@@ -5,7 +5,8 @@ namespace App\Services\AiAssistant;
 use App\Services\AiAssistant\Tools\ToolRegistry;
 
 /**
- * Every tool the model is given: the data tools this login may use, and
+ * Every tool the model is given: the data tools this login may use, the page
+ * tools (run in the person's browser, AI.7), show_table / show_chart, and
  * offer_replies (the reply with follow-up buttons, which ends the turn).
  */
 class AssistantTools
@@ -19,6 +20,17 @@ class AssistantTools
     public const SHOW_CHART = 'show_chart';
 
     public const SHOW_TABLE = 'show_table';
+
+    public const NAVIGATE = 'navigate';
+
+    public const HIGHLIGHT = 'highlight';
+
+    public const CLICK = 'click';
+
+    public const READ_PAGE = 'read_page';
+
+    /** The tools the browser runs in the page, with the person's own session (ported from the ssis demo guide). */
+    public const PAGE_TOOLS = [self::NAVIGATE, self::HIGHLIGHT, self::CLICK, self::READ_PAGE];
 
     private const TABLE_ROWS = 15;
 
@@ -36,9 +48,74 @@ class AssistantTools
         // Every call's input streams as it is written, so an offer's message
         // shows word by word. The input is then not validated by the API;
         // each tool checks its own.
-        $tools = [...$this->registry->definitionsFor($user), self::showTable(), self::showChart(), self::offerReplies()];
+        $tools = [...$this->registry->definitionsFor($user), ...self::pageTools(), self::showTable(), self::showChart(), self::offerReplies()];
 
         return array_map(fn (array $tool) => [...$tool, 'eager_input_streaming' => true], $tools);
+    }
+
+    /**
+     * Open, read, point at and press things on the person's screen. Nothing
+     * here changes data: the browser refuses to press save / delete / approve
+     * and the like (the person does that), and opens only the pages
+     * PageAccess allows.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private static function pageTools(): array
+    {
+        return [
+            [
+                'name' => self::NAVIGATE,
+                'description' => 'Open a page in the person\'s browser and get back what it shows. Allowed: a page listed under "Menu pages you can open", a page under one, '
+                    .'or a link a lookup tool gave (an order\'s or customer\'s page). Anything else comes back as an error. '
+                    .'The whole page reloads (the chat stays open), so call it once per turn, last among the page tools; a highlight or click after it in the same turn runs on the new page. '
+                    .'To explain a page, call navigate alone (no offer_replies): you get the page back and then explain it, pointing with highlight. '
+                    .'To just take the person there (e.g. "order kholo"), call it together with offer_replies: the page opens after your message.',
+                'input_schema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'page' => ['type' => 'string', 'description' => 'The path, for example /orders-view or /order-detail/123456.'],
+                    ],
+                    'required' => ['page'],
+                    'additionalProperties' => false,
+                ],
+            ],
+            [
+                'name' => self::HIGHLIGHT,
+                'description' => 'Put a spotlight on one thing on the page the person is looking at, with a short note beside it, so they see where it is. '
+                    .'It stays until they click or about ten seconds pass. The label must be visible on the page now: take it from the latest page snapshot '
+                    .'(or a sidebar menu title). Comes back with whether it was found, and the labels that are visible if it was not.',
+                'input_schema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'label' => ['type' => 'string', 'description' => 'The exact visible text of a button, link, tab, menu item, column heading, card title or field label.'],
+                        'note' => ['type' => 'string', 'description' => 'A few words shown beside the spotlight, in the language you are chatting in.'],
+                    ],
+                    'required' => ['label'],
+                    'additionalProperties' => false,
+                ],
+            ],
+            [
+                'name' => self::CLICK,
+                'description' => 'Press something on the person\'s screen that only shows or filters: a link, a tab, a row\'s View / Detail button, a Search / Filter button, a report link. '
+                    .'The pointer moves there first so they see what was pressed, and you get back what the screen shows afterwards (the page may reload). '
+                    .'Anything that changes data (save, delete, approve, void, cancel, update, submit a form and the like), prints or downloads a file is refused: point at it with highlight and ask the person to press it.',
+                'input_schema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'label' => ['type' => 'string', 'description' => 'The exact visible text of the thing to press, from the latest page snapshot.'],
+                    ],
+                    'required' => ['label'],
+                    'additionalProperties' => false,
+                ],
+            ],
+            [
+                'name' => self::READ_PAGE,
+                'description' => 'Read what the person\'s current page shows right now: its heading, the visible text (tables one row per line), the values in its filters, and the labels that can be highlighted. '
+                    .'Use it when they ask about the screen in front of them ("is page pe kya hai", "ye number kya hai"), or when they changed something since your last snapshot.',
+                'input_schema' => ['type' => 'object', 'properties' => (object) [], 'additionalProperties' => false],
+            ],
+        ];
     }
 
     /** @return array<string, mixed> */

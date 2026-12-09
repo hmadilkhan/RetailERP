@@ -4,6 +4,7 @@ namespace App\Models\AiAssistant;
 
 use App\Services\AiAssistant\AssistantTools;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 /**
  * One person's chat with the AI Sales Assistant. A person has at most one
@@ -52,6 +53,47 @@ class AiConversation extends Model
     public function waitsToContinue(): bool
     {
         return (bool) ($this->state['continue'] ?? false);
+    }
+
+    /**
+     * The browser owes the results of page tools (navigate, highlight, click,
+     * read_page) the assistant asked it to run. Deferred: the turn already
+     * ended with a message, and the results only need recording; otherwise
+     * they are the next step of the turn.
+     */
+    public function waitsForPage(): bool
+    {
+        return ($this->state['browser']['ids'] ?? []) !== [];
+    }
+
+    public function pageDeferred(): bool
+    {
+        return (bool) ($this->state['browser']['deferred'] ?? false);
+    }
+
+    /**
+     * Keeps the browser's results of a deferred turn's page tools; they go to
+     * the model with the person's next message.
+     *
+     * @param  array<int, array{id: string, content: string, is_error?: bool}>  $results
+     */
+    public function recordPageResults(array $results): void
+    {
+        $state = $this->state ?? [];
+        $owed = $state['browser']['ids'] ?? [];
+
+        foreach ($results as $result) {
+            if (in_array($result['id'] ?? null, $owed, true)) {
+                $state['answered'][$result['id']] = [
+                    'content' => Str::limit((string) $result['content'], (int) config('ai_assistant.max_snapshot_chars', 7000), '… [cut]'),
+                    'is_error' => (bool) ($result['is_error'] ?? false),
+                ];
+            }
+        }
+
+        unset($state['browser']);
+        $this->state = $state;
+        $this->save();
     }
 
     /** @return array{options: array<int, string>}|null the buttons under the last reply */

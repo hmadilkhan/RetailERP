@@ -17,8 +17,11 @@
                     'destroy' => route('ai-assistant.destroy'),
                 ],
                 'basis' => $aiAvailability->dateBasis((int) session('company_id')),
-                'greeting' => "Assalam o alaikum{$aiPerson}! Main {$aiName} hoon, aap ki sales assistant. Kisi bhi din ya mahine ki sales, muqabla, ya bikri badhane ke tareeqe — jo poochna ho poochein.",
-                'starters' => ['Is mahine ka overview do', 'Pichle mahine se muqabla karo', 'Bikri kaise badhayein?', 'Kaun se ghante aur din slow hain?'],
+                // Page tools (AI.7): the app's folder, so a path like /orders-view opens under it.
+                'base' => rtrim((string) parse_url(url('/'), PHP_URL_PATH), '/'),
+                'snapshotChars' => (int) config('ai_assistant.max_snapshot_chars', 7000),
+                'greeting' => "Assalam o alaikum{$aiPerson}! Main {$aiName} hoon, aap ki sales assistant. Sales ka khulasa, koi order, customer ya product dhoondhna ho, ya kisi screen pe le chalna ho — jo poochna ho poochein.",
+                'starters' => ['Is mahine ka overview do', 'Pichle mahine se muqabla karo', 'Bikri kaise badhayein?', 'Aaj kaunsi shifts khuli hain?'],
                 'maxChars' => (int) config('ai_assistant.max_message_chars', 2000),
                 'voice' => $aiAvailability->speech() ? [
                     'speak' => route('ai-assistant.speech'),
@@ -45,6 +48,12 @@
     .aia-panel { position: fixed; right: 20px; bottom: 20px; z-index: 1031; width: 420px; height: min(680px, calc(100vh - 40px)); display: none; flex-direction: column;
         background: #fff; border: 1px solid var(--aia-line); border-radius: 16px; overflow: hidden; box-shadow: 0 24px 60px rgba(15, 23, 42, .28); }
     .aia-panel.is-open { display: flex; }
+    .aia-panel.is-aside { right: auto; left: 20px; }
+    .aia-spot { position: fixed; z-index: 2000; pointer-events: none; border: 3px solid #f59e0b; border-radius: 10px; transition: left .25s, top .25s, width .25s, height .25s;
+        box-shadow: 0 0 0 4px rgba(245, 158, 11, .3), 0 8px 24px rgba(15, 23, 42, .25); animation: aia-spot 1.4s ease-in-out infinite; }
+    @keyframes aia-spot { 0%, 100% { box-shadow: 0 0 0 4px rgba(245, 158, 11, .3), 0 8px 24px rgba(15, 23, 42, .25); } 50% { box-shadow: 0 0 0 10px rgba(245, 158, 11, .12), 0 8px 24px rgba(15, 23, 42, .25); } }
+    .aia-spot-note { position: fixed; z-index: 2001; pointer-events: none; max-width: 260px; padding: 8px 11px; border-radius: 10px; background: #0f172a; color: #fff;
+        font: 600 12.5px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; box-shadow: 0 10px 30px rgba(15, 23, 42, .3); }
     @media (max-width: 640px) { .aia-panel { right: 0; bottom: 0; width: 100vw; height: 100dvh; border-radius: 0; } .aia-launch { right: 14px; bottom: 14px; } }
     .aia-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: var(--aia-ink); color: #fff; }
     .aia-avatar { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--aia-green); font-weight: 800; }
@@ -197,7 +206,16 @@
         discount_analysis: 'Discount check kar rahi hoon',
         stock_signals: 'Stock dekh rahi hoon',
         forecast: 'Agle dinon ka andaza laga rahi hoon',
-        margin: 'Profit dekh rahi hoon'
+        margin: 'Profit dekh rahi hoon',
+        navigate: 'Page khol rahi hoon',
+        highlight: 'Ishara kar rahi hoon',
+        click: 'Button daba rahi hoon',
+        read_page: 'Page padh rahi hoon',
+        find_orders: 'Orders dhoond rahi hoon',
+        order_detail: 'Order ki tafseel dekh rahi hoon',
+        customer_lookup: 'Customer dhoond rahi hoon',
+        product_lookup: 'Product aur stock dekh rahi hoon',
+        shift_status: 'Shift aur terminal dekh rahi hoon'
     };
     var COLORS = ['#2E7D32', '#0284c7', '#d97706'];
 
@@ -377,7 +395,7 @@
     function load() {
         state.loaded = true;
         greet();
-        fetch(cfg.urls.show, { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
+        return fetch(cfg.urls.show, { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
             .then(function (r) { return r.ok ? r.json() : null; })
             .then(function (json) {
                 var data = json && json.data;
@@ -391,7 +409,7 @@
                     if ((m.tables || []).length || (m.charts || []).length) { b.bubble.classList.add('is-wide'); }
                 });
                 if (data.replies && data.replies.options) { chips(data.replies.options); }
-                if (data.continue) { send(null, true); }
+                if (data.continue && !pageTools.pending()) { send(null, true); }
                 scroll();
             })
             .catch(function () { /* the greeting stays */ });
@@ -399,11 +417,13 @@
 
     // carryOn: the last step stopped for time, ask for the next one. retry: the same text again, already on screen.
     // spoken: the person spoke this (or it carries on a spoken turn): the reply is read aloud.
-    function send(text, carryOn, retry, spoken) {
+    // results: what the page tools found (AI.7); they are the next step of the turn.
+    function send(text, carryOn, retry, spoken, results) {
         if (state.busy) { return; }
         if (!spoken && voice) { voice.end(); }
         text = text === null || text === undefined ? null : String(text).trim();
-        if (!carryOn && !text) { return; }
+        if (!carryOn && !text && !results) { return; }
+        if (text) { pageTools.unspot(); }
 
         clearChips();
         if (text && !retry) { userBubble(text); }
@@ -413,7 +433,7 @@
         var bot = botBubble('');
         var status = el('div', 'aia-status');
         status.innerHTML = '<span class="aia-dots"><i></i><i></i><i></i></span><span></span>';
-        status.lastChild.textContent = carryOn ? 'Jari hai' : 'Soch rahi hoon';
+        status.lastChild.textContent = results ? 'Page dekh rahi hoon' : carryOn ? 'Jari hai' : 'Soch rahi hoon';
         bot.bubble.appendChild(status);
         var carry = false, finished = false;
 
@@ -452,6 +472,8 @@
                 bot.bubble.insertBefore(chart(data), status.parentNode ? status : null);
             } else if (event === 'replies') {
                 state.pendingChips = data.options;
+            } else if (event === 'tools') {
+                state.pendingTools = data;
             } else if (event === 'continue') {
                 carry = true;
             } else if (event === 'error') {
@@ -463,7 +485,8 @@
             scroll();
         }
 
-        var payload = carryOn ? { continue: true, date_basis: state.basis } : { text: text, date_basis: state.basis };
+        var payload = results ? { tool_results: results, date_basis: state.basis }
+            : carryOn ? { continue: true, date_basis: state.basis } : { text: text, date_basis: state.basis, page: pageTools.where() };
         if (spoken && voice) { payload.voice = voice.lang(); }
 
         fetch(cfg.urls.send, {
@@ -510,8 +533,48 @@
             setBusy(false);
             if (carry) { send(null, true, false, spoken); return; }
             if (state.pendingChips) { chips(state.pendingChips); state.pendingChips = null; }
+            var tools = state.pendingTools;
+            state.pendingTools = null;
+            if (tools && tools.tools && tools.tools.length && !bot.bubble.querySelector('.aia-error')) {
+                // Pages open after the message has been said (a reload would cut the voice off).
+                var go = function () { runPageTools(tools.tools, tools.deferred, spoken); };
+                if (spoken && voice) { voice.finish().then(go); } else { go(); }
+                return;
+            }
             if (spoken && voice) { voice.answered(bot.bubble.querySelector('.aia-error') !== null); }
         });
+    }
+
+    // ---- page tools: running them, and what happens with their results ----
+    var pageWait = null;
+    function pageStatus(on) {
+        if (pageWait) { pageWait.bubble.remove(); pageWait = null; }
+        if (!on) { return; }
+        pageWait = botBubble('');
+        var st = el('div', 'aia-status');
+        st.innerHTML = '<span class="aia-dots"><i></i><i></i><i></i></span><span></span>';
+        st.lastChild.textContent = 'Page dekh rahi hoon…';
+        pageWait.bubble.appendChild(st);
+    }
+    function runPageTools(tools, deferred, spoken) {
+        // A turn waiting for its page tools holds the chat until they report back.
+        if (!deferred) { setBusy(true); pageStatus(true); }
+        pageTools.start(tools, deferred, spoken, pageToolsDone);
+    }
+    function pageToolsDone(run) {
+        pageStatus(false);
+        if (run.deferred) {
+            // The turn already answered: the results are only recorded, for the next message.
+            fetch(cfg.urls.send, {
+                method: 'POST', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': cfg.csrf, 'X-Requested-With': 'XMLHttpRequest' },
+                body: JSON.stringify({ tool_results: run.results })
+            }).catch(function () { /* the next message says they did not come back */ });
+            if (run.spoken && voice) { voice.answered(false); }
+            return;
+        }
+        setBusy(false);
+        send(null, false, false, run.spoken, run.results);
     }
 
     function newChat() {
@@ -525,7 +588,7 @@
         panel.classList.add('is-open');
         launch.style.display = 'none';
         store.set('aia-open', '1');
-        if (!state.loaded) { load(); }
+        if (!state.loaded) { state.loading = load(); }
         setTimeout(function () { input.focus(); }, 50);
     }
 
@@ -551,7 +614,7 @@
             en: { listen: 'Listening… speak now', think: 'Thinking…', speak: 'Speaking', heardNothing: 'Did not hear anything — tap the mic to try again', denied: 'Allow the microphone (mic icon in the address bar)', noMic: 'No microphone found', failed: 'Could not hear that — try again' }
         };
         var lang = store.get('aia-voice-lang') === 'en' ? 'en' : 'ur';
-        var active = false, phase = 'idle', cancelListen = null, context = null;
+        var active = false, quiet = false, phase = 'idle', cancelListen = null, context = null;
         var queue = [], current = null, pending = '', firstOfReply = true, generation = 0, onIdle = null;
 
         function label(key) { return LABELS[lang][key]; }
@@ -768,7 +831,7 @@
 
 
         function end() {
-            active = false;
+            active = false; quiet = false;
             if (cancelListen) { cancelListen(); cancelListen = null; }
             hush();
             setPhase('idle');
@@ -793,10 +856,31 @@
             feed: feed,
             hush: hush,
             end: end,
+            // Says the rest of the reply; resolves once it has been said (or after 30 s), without listening again.
+            finish: function () {
+                return new Promise(function (resolve) {
+                    if (!active) { resolve(); return; }
+                    if (pending.trim() !== '') { enqueue(pending); }
+                    pending = ''; firstOfReply = true;
+                    var timer = setTimeout(resolve, 30000);
+                    var go = function () { clearTimeout(timer); resolve(); };
+                    if (current || queue.length) { onIdle = go; } else { go(); }
+                });
+            },
+            // After a page reload in a spoken chat: the next reply is read aloud if the browser allows
+            // sound without a click, and the mic does not open by itself (it needs a click again).
+            speakOnly: function () { active = true; quiet = true; },
             // The reply is complete: say the rest, then listen again (the conversation goes on) unless it failed.
             answered: function (failed) {
                 if (!active) { return; }
                 if (failed) { hush(); active = false; setPhase('idle'); return; }
+                if (quiet) {
+                    if (pending.trim() !== '') { enqueue(pending); }
+                    pending = ''; firstOfReply = true; quiet = false;
+                    var stop = function () { active = false; setPhase('idle'); };
+                    if (current || queue.length) { onIdle = stop; } else { stop(); }
+                    return;
+                }
                 if (pending.trim() !== '') { enqueue(pending); }
                 pending = ''; firstOfReply = true;
                 var again = function () { if (active) { listen(); } };
@@ -804,6 +888,309 @@
             }
         };
     })() : null;
+
+    // ---- page tools (AI.7; ported from the ssis demo guide's page-tools.ts / pointer.ts) ----
+    // In the person's browser, with their own session: open a page, read it, point at one thing,
+    // press what only shows or filters. A navigate (or a link) reloads the page: the run is kept in
+    // sessionStorage before it leaves and carries on when the next page has loaded.
+    var pageTools = (function () {
+        var RUN = 'aia-run';
+        var BASE = cfg.base || '';
+        var SNAPSHOT = cfg.snapshotChars || 7000;
+        var LOOKABLE = 'button, a[href], [role="tab"], [role="menuitem"], [role="button"], input[type="button"], input[type="submit"], th, label, legend, h1, h2, h3, h4, h5, .card-title, .card-header, .nav-link, .panel-title, .box-title, .select2-selection__rendered';
+        var CLICKABLE = 'button, a[href], [role="tab"], [role="menuitem"], [role="button"], input[type="button"], input[type="submit"], .nav-link';
+        // What only the person may press: anything that changes data, prints, downloads or leaves.
+        var UNSAFE = /\b(save|update|delete|remove|destroy|approve|reject|void|cancel|submit|confirm|post|posting|issue|lock|unlock|close|closing|reopen|receive|adjust|transfer|create|add|new|edit|import|export|excel|csv|pdf|print|download|upload|send|email|sms|whatsapp|log ?out|sign ?out|reset|password|pay|payment|refund|return|merge|assign|change|status|mark|deliver|dispatch|block|unblock|activate|deactivate|enable|disable|generate|sync|apply|clear|empty|declare|impersonate|switch)\b/i;
+        var UNSAFE_URL = /(^|[\/\-_.?=&])(delete|remove|destroy|change|status|update|edit|void|cancel|approve|reject|logout|export|excel|pdf|print|download|csv|store|save|create|post|insert|add|assign|impersonate|switch)([\/\-_.?=&]|$)/i;
+        var leaving = false;
+        window.addEventListener('beforeunload', function () { leaving = true; });
+        window.addEventListener('pagehide', function () { leaving = true; });
+
+        var sleep = function (ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); };
+        function squash(text) { return String(text || '').replace(/\s+/g, ' ').trim(); }
+        function save(run) { try { window.sessionStorage.setItem(RUN, JSON.stringify(run)); } catch (e) { /* private mode */ } }
+        function forget() { try { window.sessionStorage.removeItem(RUN); } catch (e) { /* private mode */ } }
+        function stored() { try { return JSON.parse(window.sessionStorage.getItem(RUN) || 'null'); } catch (e) { return null; } }
+
+        // The path as the assistant knows it: without the app's folder.
+        function here() {
+            var path = window.location.pathname;
+            if (BASE && path.indexOf(BASE + '/') === 0) { path = path.slice(BASE.length); }
+            return path + window.location.search;
+        }
+        function bare(path) { return String(path || '').split('?')[0].replace(/\/+$/, '') || '/'; }
+
+        function isVisible(node) {
+            if (root.contains(node) || (node.closest && node.closest('.aia-spot, .aia-spot-note'))) { return false; }
+            var rect = node.getBoundingClientRect();
+            if (rect.width <= 0 || rect.height <= 0) { return false; }
+            var style = window.getComputedStyle(node);
+            return style.visibility !== 'hidden' && style.display !== 'none';
+        }
+        function labelOf(node) {
+            var text = squash(node.innerText);
+            if (!text && node.tagName === 'INPUT') { text = squash(node.value); }
+            return text || squash(node.getAttribute('aria-label')) || squash(node.getAttribute('title'));
+        }
+        // An open dialog sits on top of the page, so it is what the person is looking at.
+        function openDialog() {
+            var open = [].slice.call(document.querySelectorAll('.modal.show, .modal.in, [role="dialog"], [role="alertdialog"], .swal2-popup'))
+                .filter(function (d) { return !root.contains(d) && isVisible(d); });
+            return open.length ? open[open.length - 1] : null;
+        }
+        function pageArea() {
+            return document.querySelector('main') || document.querySelector('.content-wrapper') || document.querySelector('.pcoded-content') || document.body;
+        }
+        function candidates(scope) {
+            return [].slice.call(scope.querySelectorAll(LOOKABLE)).filter(isVisible)
+                .map(function (node) { return { node: node, label: labelOf(node) }; })
+                .filter(function (c) { return c.label && c.label.length <= 60; });
+        }
+        function labels(scope, limit) {
+            var seen = {}, out = [];
+            candidates(scope).forEach(function (c) { if (!seen[c.label] && out.length < limit) { seen[c.label] = true; out.push(c.label); } });
+            return out;
+        }
+        // Visible text, table rows one per line.
+        function readable(node) {
+            return String(node.innerText || '').split('\n')
+                .map(function (line) { return line.split('\t').map(squash).filter(Boolean).join(' | '); })
+                .filter(Boolean).join('\n');
+        }
+        function fieldName(field) {
+            if (field.id) {
+                var forIt = document.querySelector('label[for="' + (window.CSS && CSS.escape ? CSS.escape(field.id) : field.id) + '"]');
+                if (forIt) { return squash(forIt.innerText).slice(0, 40); }
+            }
+            var group = field.closest('label, .form-group, [class*="col-"]');
+            var label = group && (group.tagName === 'LABEL' ? group : group.querySelector('label'));
+            if (label) { return squash(label.innerText).slice(0, 40); }
+            return squash(field.getAttribute('placeholder') || field.getAttribute('aria-label') || field.name || '').slice(0, 40);
+        }
+        // Filters and fields as they are set now (dates, branch, status …).
+        function fields(scope) {
+            var out = [];
+            [].slice.call(scope.querySelectorAll('input, select, textarea')).forEach(function (field) {
+                var type = String(field.type || '').toLowerCase();
+                if (out.length >= 20 || root.contains(field) || ['hidden', 'password', 'button', 'submit', 'reset', 'file', 'image'].indexOf(type) >= 0) { return; }
+                // select2 hides the select: its box is what shows.
+                var shown = field.tagName === 'SELECT' && field.nextElementSibling && /select2/.test(field.nextElementSibling.className) ? field.nextElementSibling : field;
+                if (!isVisible(shown)) { return; }
+                var value = field.tagName === 'SELECT'
+                    ? [].slice.call(field.selectedOptions || []).map(function (o) { return squash(o.text); }).join(', ')
+                    : (type === 'checkbox' || type === 'radio') ? (field.checked ? 'ticked' : 'not ticked') : squash(field.value);
+                out.push((fieldName(field) || 'field') + ': ' + (value || '(empty)'));
+            });
+            return out;
+        }
+
+        // The page as text for the assistant: where the person is, what can be pointed at, the filters, then what it says.
+        function describe(max) {
+            max = max || SNAPSHOT;
+            var dialog = openDialog(), scope = dialog || pageArea();
+            var parts = ['PAGE ' + here() + ' — "' + document.title + '"'];
+            if (dialog) { parts.push('A dialog is open on top of the page; this describes the dialog.'); }
+            parts.push('Labels that can be highlighted: ' + (labels(scope, 80).join(' | ') || '(none)'));
+            var set = fields(scope);
+            if (set.length) { parts.push('Filters / fields: ' + set.join('; ')); }
+            var head = parts.join('\n') + '\nOn screen:\n', text = readable(scope), room = Math.max(0, max - head.length);
+            return head + (text.length > room ? text.slice(0, Math.max(0, room - 22)) + '\n… (page continues)' : (text || '(nothing shown)'));
+        }
+
+        // The element a label means: a dialog over the page, exact over partial, clickable over a heading, the page over the sidebar.
+        function find(label) {
+            var wanted = squash(label).toLowerCase();
+            if (!wanted) { return null; }
+            var best = null, bestScore = 0;
+            candidates(openDialog() || document.body).forEach(function (c) {
+                var text = c.label.toLowerCase();
+                var match = text === wanted ? 100 : text.indexOf(wanted) === 0 ? 60 : (wanted.length >= 3 && text.indexOf(wanted) >= 0) ? 40 : 0;
+                if (!match) { return; }
+                var score = match + (c.node.matches(CLICKABLE) ? 10 : 0) + (c.node.closest('main, .content-wrapper, .pcoded-content, .modal, [role="dialog"]') ? 5 : 0);
+                if (score > bestScore) { best = c.node; bestScore = score; }
+            });
+            return best;
+        }
+        function notFound(label) {
+            return 'Nothing visible is labelled "' + label + '". Labels visible now: ' + (labels(openDialog() || document.body, 80).join(' | ') || '(none)');
+        }
+
+        // ---- the spotlight ----
+        var spot = null;
+        function unspot() {
+            if (!spot) { return; }
+            spot.ring.remove();
+            if (spot.note) { spot.note.remove(); }
+            window.removeEventListener('scroll', spot.place, true);
+            window.removeEventListener('resize', spot.place);
+            document.removeEventListener('pointerdown', unspot, true);
+            clearTimeout(spot.timer);
+            panel.classList.remove('is-aside');
+            spot = null;
+        }
+        function point(node, note, hold) {
+            unspot();
+            node.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' });
+            return sleep(450).then(function () {
+                var ring = el('div', 'aia-spot'), tip = note ? el('div', 'aia-spot-note', note) : null;
+                document.body.appendChild(ring);
+                if (tip) { document.body.appendChild(tip); }
+                var place = function () {
+                    var r = node.getBoundingClientRect(), pad = 6;
+                    ring.style.left = (r.left - pad) + 'px';
+                    ring.style.top = (r.top - pad) + 'px';
+                    ring.style.width = (r.width + pad * 2) + 'px';
+                    ring.style.height = (r.height + pad * 2) + 'px';
+                    if (tip) {
+                        var below = r.bottom + 14 + tip.offsetHeight < window.innerHeight;
+                        tip.style.left = Math.max(8, Math.min(window.innerWidth - 270, r.left)) + 'px';
+                        tip.style.top = (below ? r.bottom + 12 : Math.max(8, r.top - 12 - tip.offsetHeight)) + 'px';
+                    }
+                    // The chat moves to the other side when it covers what is pointed at.
+                    var p = panel.getBoundingClientRect();
+                    if (panel.classList.contains('is-open') && window.innerWidth > 640 && r.right > p.left && r.left < p.right && r.bottom > p.top && r.top < p.bottom) {
+                        panel.classList.add('is-aside');
+                    }
+                };
+                spot = { ring: ring, note: tip, place: place, timer: setTimeout(unspot, hold || 10000) };
+                place();
+                window.addEventListener('scroll', place, true);
+                window.addEventListener('resize', place);
+                setTimeout(function () { if (spot && spot.ring === ring) { document.addEventListener('pointerdown', unspot, true); } }, 50);
+                return sleep(250);
+            });
+        }
+
+        // ---- the four tools ----
+        function highlight(input) {
+            var label = String(input.label || ''), node = find(label);
+            if (!node) { throw new Error(notFound(label)); }
+            // On a phone the chat covers the page: it steps aside.
+            if (window.innerWidth <= 640 && panel.classList.contains('is-open')) { close(); }
+            return point(node, squash(input.note).slice(0, 160), 10000).then(function () {
+                return 'Highlighted "' + labelOf(node) + '" (' + node.tagName.toLowerCase() + '). It stays until the person clicks or about ten seconds pass.';
+            });
+        }
+
+        function refusal(node, label) {
+            if (UNSAFE.test(label)) { return '"' + label + '" changes data, prints, downloads or leaves, so only the person may press it. Point at it with highlight and ask them.'; }
+            var handler = String(node.getAttribute('onclick') || '') + ' ' + String(node.getAttribute('wire:click') || '');
+            if (UNSAFE.test(handler) || UNSAFE_URL.test(handler)) { return '"' + label + '" runs an action, so only the person may press it. Point at it and ask them.'; }
+            var form = node.closest('form');
+            var submits = node.matches('input[type="submit"], button[type="submit"]') || (form && node.tagName === 'BUTTON' && !node.getAttribute('type'));
+            if (submits && (!form || String(form.getAttribute('method') || 'get').toLowerCase() !== 'get' || form.hasAttribute('wire:submit') || form.hasAttribute('wire:submit.prevent'))) {
+                return '"' + label + '" submits a form, so only the person may press it. Point at it and ask them.';
+            }
+            var link = node.closest('a[href]');
+            if (link) {
+                var href = String(link.getAttribute('href') || '');
+                if (link.target === '_blank' || link.hasAttribute('download')) { return '"' + label + '" opens a new tab or downloads a file.'; }
+                if (!/^(#|javascript:)/i.test(href)) {
+                    var url = new URL(href, window.location.href);
+                    if (url.origin !== window.location.origin) { return '"' + label + '" leaves this system.'; }
+                    if (UNSAFE_URL.test(url.pathname + url.search)) { return '"' + label + '" goes to ' + url.pathname + ', which may change data or download a file. Ask the person to press it.'; }
+                }
+            }
+            return null;
+        }
+
+        function click(input, run) {
+            var label = String(input.label || ''), node = find(label);
+            if (!node) { throw new Error(notFound(label)); }
+            var pressed = labelOf(node) || label, no = refusal(node, pressed);
+            if (no) { throw new Error(no); }
+            return point(node, '', 900).then(function () {
+                unspot();
+                save(run);
+                (node.closest(CLICKABLE) || node).click();
+                return sleep(900);
+            }).then(function () {
+                // The page is going: the next one carries on from the stored run.
+                if (leaving) { return new Promise(function () {}); }
+                return sleep(500).then(function () {
+                    return 'Clicked "' + pressed + '"' + (bare(here()) !== bare(run.from) ? '; the browser moved to ' + here() : '') + '.\n' + describe(SNAPSHOT - 80);
+                });
+            });
+        }
+
+        function navigate(input, run) {
+            var page = squash(input.page);
+            if (page.charAt(0) !== '/' || page.charAt(1) === '/') { throw new Error('"' + page + '" is not a path like /orders-view.'); }
+            unspot();
+            if (here() === page) { return Promise.resolve('Already open.\n' + describe(SNAPSHOT - 40)); }
+            save(run);
+            window.location.assign(BASE + page);
+            return new Promise(function () {});
+        }
+
+        // The tool that was running when the page reloaded: it is done, and this is the page it led to.
+        function arrived(tool) {
+            if (tool.name === 'navigate') {
+                var asked = String((tool.input || {}).page || '');
+                return bare(here()) === bare(asked)
+                    ? 'Opened ' + here() + '.\n' + describe(SNAPSHOT - 60)
+                    : asked + ' did not open; the browser is on ' + here() + ' (no permission, or the record was not found).\n' + describe(SNAPSHOT - 140);
+            }
+            if (tool.name === 'click') {
+                return 'Clicked "' + squash((tool.input || {}).label) + '"; the browser moved to ' + here() + '.\n' + describe(SNAPSHOT - 80);
+            }
+            return 'The page reloaded while this ran; the browser is now on ' + here() + '.';
+        }
+
+        function exec(tool, run) {
+            try {
+                var input = tool.input || {};
+                if (tool.name === 'navigate') { return navigate(input, run); }
+                if (tool.name === 'highlight') { return highlight(input); }
+                if (tool.name === 'click') { return click(input, run); }
+                if (tool.name === 'read_page') { return Promise.resolve(describe()); }
+                return Promise.reject(new Error('There is no tool called ' + tool.name + '.'));
+            } catch (e) {
+                return Promise.reject(e);
+            }
+        }
+
+        // One tool at a time, in order; the run is stored before each, so a reload never runs one twice.
+        function loop(run, done) {
+            if (!run.tools.length) { forget(); done(run); return; }
+            var tool = run.tools[0];
+            var step;
+            if (run.started === tool.id) {
+                step = Promise.resolve(arrived(tool));
+            } else {
+                run.started = tool.id;
+                run.from = here();
+                run.at = Date.now();
+                save(run);
+                step = exec(tool, run);
+            }
+            step.then(function (content) { return { id: tool.id, content: String(content), is_error: false }; },
+                function (e) { return { id: tool.id, content: e && e.message ? String(e.message) : 'The tool failed.', is_error: true }; })
+                .then(function (result) {
+                    run.results.push(result);
+                    run.tools.shift();
+                    run.started = null;
+                    save(run);
+                    loop(run, done);
+                });
+        }
+
+        return {
+            start: function (tools, deferred, spoken, done) {
+                loop({ tools: tools.slice(), results: [], deferred: !!deferred, spoken: !!spoken, started: null, at: Date.now() }, done);
+            },
+            // A run the last page left behind (it reloaded part-way), if it is recent.
+            pending: function () {
+                var run = stored();
+                if (run && run.tools && Date.now() - (run.at || 0) < 120000) { return run; }
+                if (run) { forget(); }
+                return null;
+            },
+            resume: function (run, done) { loop(run, done); },
+            where: function () { return { path: here().slice(0, 480), title: String(document.title || '').slice(0, 280) }; },
+            unspot: unspot
+        };
+    })();
 
     launch.addEventListener('click', open);
     root.querySelector('[data-aia="close"]').addEventListener('click', close);
@@ -825,7 +1212,22 @@
     input.addEventListener('input', function () { input.style.height = ''; input.style.height = Math.min(140, input.scrollHeight) + 'px'; });
 
     setBasis(state.basis);
-    if (store.get('aia-open') === '1') { open(); }
+
+    // A page tool run the last page left part-way (navigate / a link reloaded the page): carry on
+    // once this page has settled, after the chat has been put back on screen.
+    var leftOver = pageTools.pending();
+    if (leftOver) {
+        open();
+        if (!leftOver.deferred) { setBusy(true); }
+        var settled = new Promise(function (resolve) {
+            if (document.readyState === 'complete') { resolve(); } else { window.addEventListener('load', function () { resolve(); }); }
+        }).then(function () { return new Promise(function (resolve) { setTimeout(resolve, 700); }); });
+        Promise.all([state.loading, settled]).then(function () {
+            if (!leftOver.deferred) { pageStatus(true); }
+            if (leftOver.spoken && voice) { voice.speakOnly(); }
+            pageTools.resume(leftOver, pageToolsDone);
+        });
+    } else if (store.get('aia-open') === '1') { open(); }
 })();
 </script>
 @endif

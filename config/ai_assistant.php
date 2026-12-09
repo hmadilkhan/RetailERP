@@ -36,6 +36,9 @@ return [
     'per_minute' => 20,
     // Characters kept of what the person types.
     'max_message_chars' => 2000,
+    // Characters of a page the browser reads back to the model (read_page,
+    // navigate, click): the sidebar is left out, the page's text is cut here.
+    'max_snapshot_chars' => 7000,
 
     /*
      * Hostinger's LiteSpeed kills a PHP request at about 120 s even though
