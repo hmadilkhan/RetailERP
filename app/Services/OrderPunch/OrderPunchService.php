@@ -13,7 +13,8 @@ use RuntimeException;
  *  - Delivered pe stock POS ki tarah katta hai (lot FEFO, branch.allow_negative_stock ho to minus) + stock report row,
  *    line ki total_cost kate hue lots ki cost se; Pending pe stock nahi chhedta;
  *  - Customer Credit (payment 3) pe customer_account row (POS add_cust_account jaisi);
- *  - terminal ka khula shift (sales_opening status 1) ho to opening_id us se.
+ *  - terminal / shift user nahi chunta: user ka is branch ka web terminal aur us ka khula shift (OrderPunchShiftService);
+ *    shift khula na ho to order nahi banta. Sales person nahi (POS jaisa 0).
  * Har value server pe dobara jaanchi / ginni jati hai — browser ka total nahi maana jata.
  */
 class OrderPunchService
@@ -34,22 +35,6 @@ class OrderPunchService
         }
 
         return $query->orderBy('branch_name')->get(['branch_id', 'branch_name']);
-    }
-
-    public function terminals(int $branchId): Collection
-    {
-        return DB::table('terminal_details')->where('branch_id', $branchId)->where('status_id', 1)
-            ->orderBy('terminal_name')->get(['terminal_id', 'terminal_name']);
-    }
-
-    /** value = users.id (sales_receipts.sales_person_id), POS / pre-booking jaisa */
-    public function salesPersons(int $branchId): Collection
-    {
-        return DB::table('service_provider_details as sp')
-            ->join('user_salesprovider_relation as r', 'r.provider_id', '=', 'sp.id')
-            ->where('sp.branch_id', $branchId)->where('sp.categor_id', 1)->where('sp.status_id', 1)
-            ->orderBy('sp.provider_name')
-            ->get(['r.user_id', 'sp.provider_name']);
     }
 
     public function orderModes(): Collection
@@ -210,25 +195,28 @@ class OrderPunchService
     }
 
     /**
-     * $in: company_id, user_id, allowed_branch_ids[], branch_id, terminal_id, order_mode_id, payment_id, sales_person_id,
+     * $in: company_id, user_id, allowed_branch_ids[], branch_id, order_mode_id, payment_id,
      *      customer_id, status (1|4), items[] (product_id, qty, price, note), discount_type (amount|percent), discount_value, tax_id
+     * Terminal = user ka is branch ka web terminal, opening = us ka khula shift.
      * @return int sales_receipts.id
      */
     public function place(array $in): int
     {
         $companyId = (int) $in['company_id'];
         $branchId = (int) $in['branch_id'];
-        $terminalId = (int) $in['terminal_id'];
+        $userId = (int) $in['user_id'];
         $status = (int) $in['status'];
         $paymentId = (int) $in['payment_id'];
-        $salesPersonId = (int) ($in['sales_person_id'] ?? 0);
 
         if (!in_array($branchId, array_map('intval', $in['allowed_branch_ids'] ?? []), true)) {
             throw new RuntimeException('Please select a branch.');
         }
-        if (!DB::table('terminal_details')->where('terminal_id', $terminalId)->where('branch_id', $branchId)->where('status_id', 1)->exists()) {
-            throw new RuntimeException('Please select a terminal of this branch.');
+        $shifts = app(OrderPunchShiftService::class);
+        $terminal = $shifts->terminal($companyId, $branchId, $userId);
+        if (!$terminal || !$shifts->openShift((int) $terminal->terminal_id)) {
+            throw new RuntimeException('Open your shift first.');
         }
+        $terminalId = (int) $terminal->terminal_id;
         if (!isset(self::STATUSES[$status])) {
             throw new RuntimeException('Please select the order status.');
         }
@@ -240,9 +228,6 @@ class OrderPunchService
         }
         if (!$this->findCustomer($companyId, (int) $in['customer_id'])) {
             throw new RuntimeException('Please select a customer.');
-        }
-        if ($salesPersonId && !$this->salesPersons($branchId)->contains('user_id', $salesPersonId)) {
-            throw new RuntimeException('This sales person is not in the selected branch.');
         }
 
         $taxRate = 0.0;
@@ -280,9 +265,14 @@ class OrderPunchService
         $totals = self::totals($lines, $discountType, $in['discount_value'] ?? 0, $taxRate);
         $received = $paymentId === self::CREDIT_PAYMENT ? 0 : $totals['total'];
 
-        return DB::transaction(function () use ($in, $companyId, $branchId, $terminalId, $status, $paymentId, $salesPersonId, $taxRate, $lines, $totals, $received) {
+        return DB::transaction(function () use ($in, $companyId, $branchId, $terminalId, $status, $paymentId, $taxRate, $lines, $totals, $received, $shifts) {
             $now = date('Y-m-d H:i:s');
-            $openingId = DB::table('sales_opening')->where('terminal_id', $terminalId)->where('status', 1)->max('opening_id');
+            // Terminal row lock: is terminal ke orders ek ke baad ek — receipt no dohraya na jaye, shift isi dauran band na ho
+            DB::table('terminal_details')->where('terminal_id', $terminalId)->lockForUpdate()->first();
+            $openingId = $shifts->openShift($terminalId)->opening_id ?? null;
+            if (!$openingId) {
+                throw new RuntimeException('Your shift was closed. Open a new shift to continue.');
+            }
 
             $orderId = DB::table('sales_receipts')->insertGetId([
                 'receipt_no' => $this->receiptNo($terminalId),
@@ -298,7 +288,7 @@ class OrderPunchService
                 'status' => $status,
                 'branch' => $branchId,
                 'terminal_id' => $terminalId,
-                'sales_person_id' => $salesPersonId, // POS jaisa: koi nahi = 0 (order-detail NULL pe girta hai)
+                'sales_person_id' => 0, // POS jaisa: koi nahi = 0 (order-detail NULL pe girta hai)
                 'date' => date('Y-m-d'),
                 'time' => date('H:i:s'),
                 'void_receipt' => 0,
@@ -352,6 +342,8 @@ class OrderPunchService
             ]);
 
             if ($paymentId === self::CREDIT_PAYMENT) {
+                // Customer row lock: ek hi customer ke do credit order ek saath hon to running balance ghalat na ho
+                DB::table('customers')->where('id', (int) $in['customer_id'])->lockForUpdate()->first();
                 $last = DB::table('customer_account')->where('cust_id', (int) $in['customer_id'])->orderByDesc('cust_account_id')->value('balance');
                 DB::table('customer_account')->insert([
                     'cust_id' => (int) $in['customer_id'],
@@ -368,13 +360,6 @@ class OrderPunchService
                     'created_at' => $now,
                     'updated_at' => $now,
                 ]);
-            }
-
-            if ($salesPersonId) {
-                $providerId = DB::table('user_salesprovider_relation')->where('user_id', $salesPersonId)->value('provider_id');
-                if ($providerId) {
-                    DB::table('service_provider_orders')->insert(['service_provider_id' => $providerId, 'receipt_id' => $orderId, 'date' => $now]);
-                }
             }
 
             DB::table('sales_online_order_status')->insert([
@@ -462,7 +447,8 @@ class OrderPunchService
             'narration' => 'Sales',
         ]);
 
-        foreach (DB::table('terminal_details')->where('branch_id', $branchId)->where('status_id', 1)->pluck('terminal_id') as $terminal) {
+        // POS ko stock dobara lene ka ishara — sirf asli devices (web terminal koi app nahi uthati)
+        foreach (DB::table('terminal_details')->where('branch_id', $branchId)->where('status_id', 1)->where('terminal_type', '!=', OrderPunchShiftService::WEB)->pluck('terminal_id') as $terminal) {
             DB::table('inventory_download_status')->insert([
                 'branchId' => $branchId,
                 'terminalId' => $terminal,

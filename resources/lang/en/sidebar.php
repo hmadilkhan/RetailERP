@@ -168,6 +168,8 @@ return [
     'ai_assistant_setup' => 'AI Assistant Setup',
     'ai_assistant_access' => 'AI Assistant Access',
     'service_types' => 'Service Types',
+    'order_punch' => 'Order Punch',
+    'order_punch_setup' => 'Order Punch Setup',
     'chart_of_accounts' => 'Chart of Accounts',
     'fiscal_years' => 'Fiscal Years',
     'journal_entries' => 'Journal Entries',

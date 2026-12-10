@@ -13,10 +13,103 @@
             </div>
             <div class="flex items-center gap-2">
                 <a href="{{ url('order-detail/' . $lastOrderId) }}" target="_blank" class="h-9 rounded-lg border border-emerald-300 bg-white px-4 text-sm font-bold leading-9 text-emerald-800 hover:bg-emerald-100">View order</a>
-                <button type="button" wire:click="$set('lastOrderId', null)" class="h-9 px-2 text-sm font-bold text-emerald-700 hover:text-emerald-900">Close</button>
+                <button type="button" wire:click="$set('lastOrderId', null)" class="h-9 px-2 text-sm font-bold text-emerald-700 hover:text-emerald-900">Dismiss</button>
             </div>
         </div>
     @endif
+
+    @if ($closedShift)
+        <div class="rounded-lg border border-erp-line bg-white px-5 py-4 shadow-sm">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <h2 class="text-base font-bold text-erp-ink">Shift #{{ $closedShift['opening_id'] }} closed</h2>
+                <button type="button" wire:click="$set('closedShift', null)" class="text-sm font-bold text-erp-mute hover:text-erp-ink">Dismiss</button>
+            </div>
+            <div class="mt-3 grid gap-3 text-sm sm:grid-cols-3 lg:grid-cols-6">
+                <div><div class="{{ $labelClass }}">Orders</div><div class="mt-1 font-bold text-erp-ink">{{ $closedShift['orders'] }}</div></div>
+                <div><div class="{{ $labelClass }}">Total</div><div class="mt-1 font-bold text-erp-ink">{{ $money($closedShift['total']) }}</div></div>
+                <div><div class="{{ $labelClass }}">Opening cash</div><div class="mt-1 font-bold text-erp-ink">{{ $money($closedShift['opening']) }}</div></div>
+                <div><div class="{{ $labelClass }}">Cash sales</div><div class="mt-1 font-bold text-erp-ink">{{ $money($closedShift['cash']) }}</div></div>
+                <div><div class="{{ $labelClass }}">Expected cash</div><div class="mt-1 font-bold text-erp-ink">{{ $money($closedShift['expectedCash']) }}</div></div>
+                <div>
+                    <div class="{{ $labelClass }}">Cash in hand</div>
+                    @php $diff = round($closedShift['closing'] - $closedShift['expectedCash'], 2); @endphp
+                    <div class="mt-1 font-bold text-erp-ink">{{ $money($closedShift['closing']) }}
+                        @if ($diff != 0)
+                            <span class="ml-1 text-xs font-bold {{ $diff < 0 ? 'text-rose-600' : 'text-amber-700' }}">({{ $diff < 0 ? 'short' : 'over' }} {{ $money(abs($diff)) }})</span>
+                        @endif
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    @if (!$shift)
+        <section class="mx-auto max-w-md rounded-lg border border-erp-line bg-white shadow-sm">
+            <div class="border-b border-erp-line px-5 py-4">
+                <h2 class="text-base font-bold text-erp-ink">Open your shift</h2>
+                <p class="mt-0.5 text-sm text-erp-mute">Orders are punched into your own shift, like a till on the POS. Close it at the end of the day.</p>
+            </div>
+            <div class="space-y-4 p-5">
+                @if ($branches->count() > 1)
+                    <label class="block">
+                        <span class="{{ $labelClass }}">Branch</span>
+                        <select wire:model.live="branchId" class="{{ $inputClass }}">
+                            @foreach ($branches as $branch)
+                                <option value="{{ $branch->branch_id }}">{{ $branch->branch_name }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                @endif
+                <label class="block">
+                    <span class="{{ $labelClass }}">Opening cash</span>
+                    <input type="number" step="any" min="0" wire:model="openingCash" wire:keydown.enter="openShift" placeholder="0" class="{{ $inputClass }}">
+                </label>
+                @error('shift')
+                    <div class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700">{{ $message }}</div>
+                @enderror
+                <button type="button" wire:click="openShift" wire:loading.attr="disabled" wire:target="openShift"
+                        class="h-11 w-full rounded-lg border border-erp bg-erp text-sm font-bold text-white transition hover:bg-erp-dark disabled:opacity-60">Open Shift</button>
+            </div>
+        </section>
+    @else
+    @php $oldShift = $shift->date !== date('Y-m-d'); @endphp
+    <div class="rounded-lg border {{ $oldShift ? 'border-amber-200 bg-amber-50' : 'border-erp-line bg-white' }} px-5 py-3 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="text-sm text-erp-text">
+                <span class="font-bold text-erp-ink">Shift #{{ $shift->opening_id }}</span>
+                · open since {{ \Carbon\Carbon::parse($shift->date . ' ' . $shift->time)->format('d M, h:i A') }}
+                · opening cash {{ $money($shift->balance) }}
+                @if ($oldShift)
+                    <span class="ml-1 font-bold text-amber-800">This shift is from an earlier day. Close it and open a new one.</span>
+                @endif
+            </div>
+            @if (!$showClose)
+                <button type="button" wire:click="$set('showClose', true)" class="h-9 rounded-lg border border-erp-line bg-white px-4 text-sm font-bold text-erp-text hover:bg-erp-soft">Close Shift</button>
+            @endif
+        </div>
+
+        @if ($showClose && $shiftSummary)
+            <div class="mt-3 grid gap-3 border-t border-erp-line pt-3 text-sm sm:grid-cols-2 lg:grid-cols-6">
+                <div><div class="{{ $labelClass }}">Orders</div><div class="mt-1 font-bold text-erp-ink">{{ $shiftSummary['orders'] }}</div></div>
+                <div><div class="{{ $labelClass }}">Total</div><div class="mt-1 font-bold text-erp-ink">{{ $money($shiftSummary['total']) }}</div></div>
+                <div><div class="{{ $labelClass }}">Cash sales</div><div class="mt-1 font-bold text-erp-ink">{{ $money($shiftSummary['cash']) }}</div></div>
+                <div><div class="{{ $labelClass }}">Expected cash</div><div class="mt-1 font-bold text-erp-ink">{{ $money($shiftSummary['expectedCash']) }}</div></div>
+                <label class="block">
+                    <span class="{{ $labelClass }}">Cash in hand</span>
+                    <input type="number" step="any" min="0" wire:model="closingCash" placeholder="{{ $shiftSummary['expectedCash'] }}"
+                           class="mt-1 h-9 w-full rounded-md border-erp-line text-sm shadow-sm focus:border-erp focus:ring-erp">
+                </label>
+                <div class="flex items-end gap-2">
+                    <button type="button" wire:click="closeShift" wire:confirm="Close this shift? New orders will need a new shift."
+                            class="h-9 rounded-lg border border-rose-200 bg-rose-50 px-4 text-sm font-bold text-rose-700 hover:bg-rose-100">Close Shift</button>
+                    <button type="button" wire:click="$set('showClose', false)" class="h-9 px-2 text-sm font-bold text-erp-mute hover:text-erp-ink">Cancel</button>
+                </div>
+            </div>
+            @error('shift')
+                <div class="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700">{{ $message }}</div>
+            @enderror
+        @endif
+    </div>
 
     <div class="grid gap-5 xl:grid-cols-3">
         {{-- Items --}}
@@ -177,17 +270,6 @@
                         </label>
                     @endif
 
-                    @if ($terminals->count() !== 1)
-                        <label class="col-span-2 block">
-                            <span class="{{ $labelClass }}">Terminal</span>
-                            <select wire:model="terminalId" class="{{ $inputClass }}">
-                                <option value="">Select terminal</option>
-                                @foreach ($terminals as $terminal)
-                                    <option value="{{ $terminal->terminal_id }}">{{ $terminal->terminal_name }}</option>
-                                @endforeach
-                            </select>
-                        </label>
-                    @endif
 
                     <label class="block">
                         <span class="{{ $labelClass }}">Order type</span>
@@ -207,17 +289,6 @@
                         </select>
                     </label>
 
-                    @if ($salesPersons->isNotEmpty())
-                        <label class="col-span-2 block">
-                            <span class="{{ $labelClass }}">Sales person</span>
-                            <select wire:model="salespersonId" class="{{ $inputClass }}">
-                                <option value="">None</option>
-                                @foreach ($salesPersons as $person)
-                                    <option value="{{ $person->user_id }}">{{ $person->provider_name }}</option>
-                                @endforeach
-                            </select>
-                        </label>
-                    @endif
                 </div>
 
                 {{-- Discount / tax --}}
@@ -236,7 +307,8 @@
                     @if ($taxes->isNotEmpty())
                         <label class="block">
                             <span class="{{ $labelClass }}">Tax</span>
-                            <select wire:model.live="taxId" class="{{ $inputClass }}">
+                            {{-- no-select2: select2 ka box mt / h-10 nahi leta, Discount ke saath line se hat jata --}}
+                            <select wire:model.live="taxId" class="no-select2 {{ $inputClass }}">
                                 <option value="">No tax</option>
                                 @foreach ($taxes as $tax)
                                     <option value="{{ $tax->id }}">{{ $tax->name }} {{ (float) $tax->value }}%</option>
@@ -274,4 +346,5 @@
             </div>
         </section>
     </div>
+    @endif
 </div>

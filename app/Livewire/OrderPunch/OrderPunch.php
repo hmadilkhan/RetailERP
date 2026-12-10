@@ -4,20 +4,26 @@ namespace App\Livewire\OrderPunch;
 
 use App\Services\OrderPunch\OrderPunchAvailability;
 use App\Services\OrderPunch\OrderPunchService;
+use App\Services\OrderPunch\OrderPunchShiftService;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
 use RuntimeException;
 use Throwable;
 
 // Order Punch: ERP se seedha order — customer, items, discount, status (Pending / Delivered). Sirf jis company pe on ho.
+// Terminal / sales person nahi: har user ka apna web terminal + shift (Open Shift / Close Shift), POS cashier jaisa.
 class OrderPunch extends Component
 {
     public $branchId = '';
-    public $terminalId = '';
     public $orderModeId = '';
     public $paymentId = '1';
-    public $salespersonId = '';
     public $status = '1';
+
+    public $openingCash = '';
+    public $closingCash = '';
+    public $showClose = false;
+    /** Abhi band hua shift (hisaab dikhane ke liye) */
+    public $closedShift = null;
 
     public $customerId = '';
     public $customerName = '';
@@ -45,7 +51,6 @@ class OrderPunch extends Component
         $branches = $this->branches();
         $own = $branches->firstWhere('branch_id', (int) session('branch'));
         $this->branchId = (string) ($own->branch_id ?? $branches->first()->branch_id ?? '');
-        $this->pickTerminal();
 
         $modes = $this->service()->orderModes();
         $this->orderModeId = (string) ($modes->firstWhere('order_mode_id', 1)->order_mode_id ?? $modes->first()->order_mode_id ?? '');
@@ -73,11 +78,59 @@ class OrderPunch extends Component
         return $this->service()->branches($this->companyId(), (int) session('roleId'), $this->userId(), session('branch'));
     }
 
-    private function pickTerminal(): void
+    private function shifts(): OrderPunchShiftService
     {
-        $terminals = $this->branchId ? $this->service()->terminals((int) $this->branchId) : collect();
-        $this->terminalId = $terminals->count() === 1 ? (string) $terminals->first()->terminal_id : '';
-        $this->salespersonId = '';
+        return app(OrderPunchShiftService::class);
+    }
+
+    private function currentShift(): ?object
+    {
+        return $this->branchId ? $this->shifts()->current($this->companyId(), (int) $this->branchId, $this->userId()) : null;
+    }
+
+    /** Branch is user ki ho (dropdown se chhed-chhaad na ho) */
+    private function branchAllowed(): bool
+    {
+        return $this->branches()->contains('branch_id', (int) $this->branchId);
+    }
+
+    public function openShift(): void
+    {
+        $this->resetErrorBag();
+        if (!$this->branchAllowed()) {
+            $this->addError('shift', 'Please select a branch.');
+            return;
+        }
+
+        try {
+            $this->shifts()->open($this->companyId(), (int) $this->branchId, $this->userId(), $this->openingCash === '' ? null : $this->openingCash);
+        } catch (RuntimeException $e) {
+            $this->addError('shift', $e->getMessage());
+            return;
+        }
+
+        $this->reset('openingCash', 'closedShift', 'lastOrderId');
+    }
+
+    public function closeShift(): void
+    {
+        $this->resetErrorBag();
+        $shift = $this->currentShift();
+        if (!$shift) {
+            $this->showClose = false;
+            return;
+        }
+
+        try {
+            $summary = $this->shifts()->summary((int) $shift->opening_id);
+            $this->shifts()->close($this->companyId(), (int) $this->branchId, $this->userId(), (int) $shift->opening_id, $this->closingCash === '' ? null : $this->closingCash);
+        } catch (RuntimeException $e) {
+            $this->addError('shift', $e->getMessage());
+            return;
+        }
+
+        $this->closedShift = $summary + ['opening_id' => (int) $shift->opening_id, 'closing' => (float) $this->closingCash];
+        $this->reset('closingCash', 'showClose', 'items', 'lastOrderId');
     }
 
     private function useWalkIn(): void
@@ -90,7 +143,7 @@ class OrderPunch extends Component
 
     public function updatedBranchId(): void
     {
-        $this->pickTerminal();
+        $this->reset('showClose', 'closingCash', 'closedShift');
         // Stock branch ke hisaab se dikhta hai
         foreach ($this->items as $i => $item) {
             $this->items[$i]['stock'] = (float) DB::table('inventory_stock')->where('product_id', $item['product_id'])->where('branch_id', (int) $this->branchId)->sum('balance');
@@ -197,10 +250,8 @@ class OrderPunch extends Component
                 'user_id' => $this->userId(),
                 'allowed_branch_ids' => $this->branches()->pluck('branch_id')->all(),
                 'branch_id' => $this->branchId,
-                'terminal_id' => $this->terminalId,
                 'order_mode_id' => $this->orderModeId,
                 'payment_id' => $this->paymentId,
-                'sales_person_id' => $this->salespersonId,
                 'customer_id' => $this->customerId,
                 'status' => $this->status,
                 'items' => $this->items,
@@ -221,7 +272,7 @@ class OrderPunch extends Component
         $this->lastOrderTotal = $this->totals()['total'];
         $this->lastOrderStatus = OrderPunchService::STATUSES[(int) $this->status] ?? '';
 
-        $this->reset('items', 'discountType', 'discountValue', 'taxId', 'productSearch', 'salespersonId');
+        $this->reset('items', 'discountType', 'discountValue', 'taxId', 'productSearch');
         $this->useWalkIn();
     }
 
@@ -242,11 +293,12 @@ class OrderPunch extends Component
     public function render()
     {
         $branchId = (int) $this->branchId;
+        $shift = $this->currentShift();
 
         return view('livewire.order-punch.order-punch', [
             'branches' => $this->branches(),
-            'terminals' => $branchId ? $this->service()->terminals($branchId) : collect(),
-            'salesPersons' => $branchId ? $this->service()->salesPersons($branchId) : collect(),
+            'shift' => $shift,
+            'shiftSummary' => $shift && $this->showClose ? $this->shifts()->summary((int) $shift->opening_id) : null,
             'orderModes' => $this->service()->orderModes(),
             'payments' => $this->service()->payments(),
             'taxes' => $this->service()->taxes($this->companyId()),

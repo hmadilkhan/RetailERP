@@ -158,6 +158,8 @@ return [
     'ai_assistant_setup' => 'إعداد مساعد الذكاء الاصطناعي',
     'ai_assistant_access' => 'صلاحيات مساعد الذكاء الاصطناعي',
     'service_types' => 'أنواع الخدمة',
+    'order_punch' => 'إدخال الطلب',
+    'order_punch_setup' => 'إعداد إدخال الطلب',
     'chart_of_accounts' => 'دليل الحسابات',
     'fiscal_years' => 'السنوات المالية',
     'journal_entries' => 'قيود اليومية',
