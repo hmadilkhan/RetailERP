@@ -42,6 +42,7 @@ class MenuPages
 
         $pages = AdminHiddenFeatures::filterSidebarPages($pages);
         $pages = AssistantAvailability::filterSidebarPages($pages, $companyId);
+        $pages = \App\Services\OrderPunch\OrderPunchAvailability::filterSidebarPages($pages, $companyId);
 
         return self::paths($pages->all());
     }

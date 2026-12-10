@@ -316,6 +316,8 @@ Route::middleware(['roleChecker'])->group(function () {
     Route::get('/accounting-setup', \App\Livewire\Accounting\AccountingSetup::class)->name('accounting-setup');
     //AI Sales Assistant (AI.1) — sirf super admin: company pe on / off
     Route::get('/ai-assistant-setup', \App\Livewire\AiAssistant\AiAssistantSetup::class)->name('ai-assistant-setup');
+    //Order Punch — sirf super admin: kis company ko mile
+    Route::get('/order-punch-setup', \App\Livewire\OrderPunch\OrderPunchSetup::class)->name('order-punch-setup');
     Route::post('/submitterminal', [TerminalController::class, 'store']);
     Route::put('/inactive-terminal', [TerminalController::class, 'remove']);
     Route::post('/inactive-terminals-details', [TerminalController::class, 'inactivedetails']);
@@ -1019,6 +1021,8 @@ Route::middleware(['statusCheck'])->group(function () {
     Route::get('/view-accounts', [BankController::class, 'show']);
     //Service Types (Normal / Urgent / Stain …) — POS order options, company-wise; roles 1 / 2 / 17
     Route::get('/service-types', \App\Livewire\Sales\ServiceTypes::class)->name('service-types')->middleware('auth');
+    //Order Punch — ERP se seedha order; sirf jis company pe super admin ne on kiya (warna 404)
+    Route::get('/order-punch', \App\Livewire\OrderPunch\OrderPunch::class)->name('order-punch')->middleware('auth');
     //AI Sales Assistant (AI.1) — company on ho + Admin / Sub-Admin ya access diya gaya ho, warna 404
     Route::get('/ai-assistant/conversation', [\App\Http\Controllers\AiAssistantController::class, 'show'])->name('ai-assistant.show')->middleware('auth');
     Route::post('/ai-assistant/messages', [\App\Http\Controllers\AiAssistantController::class, 'send'])->name('ai-assistant.send')->middleware('auth');

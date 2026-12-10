@@ -51,6 +51,9 @@ class Sidebar extends Component
         // AI Assistant Access sirf jab company pe assistant on ho
         $result = \App\Services\AiAssistant\AssistantAvailability::filterSidebarPages($result, (int) session('company_id'));
 
+        // Order Punch sirf jis company pe super admin ne on kiya
+        $result = \App\Services\OrderPunch\OrderPunchAvailability::filterSidebarPages($result, (int) session('company_id'));
+
         return view('components.sidebar', compact('result'));
     }
 }

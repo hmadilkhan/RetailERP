@@ -1099,6 +1099,9 @@
 
                 // AI Assistant Access sirf jab company pe assistant on ho
                 $sidebarPages = \App\Services\AiAssistant\AssistantAvailability::filterSidebarPages($sidebarPages, (int) session('company_id'));
+
+                // Order Punch sirf jis company pe super admin ne on kiya
+                $sidebarPages = \App\Services\OrderPunch\OrderPunchAvailability::filterSidebarPages($sidebarPages, (int) session('company_id'));
             }
         }
 
@@ -1443,7 +1446,7 @@
                                 @endif
                             </h1>
                             <p class="mt-2 max-w-3xl text-sm leading-6 text-erp-mute">
-                                @yield('page_subtitle', 'Manage retail operations, orders, products, customers, and daily performance from one focused workspace.')
+                                @yield('page_subtitle', $subtitle ?? 'Manage retail operations, orders, products, customers, and daily performance from one focused workspace.')
                             </p>
                         </div>
 
