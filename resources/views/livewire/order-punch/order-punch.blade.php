@@ -10,6 +10,7 @@
         <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-5 py-4">
             <div class="text-sm font-semibold text-emerald-800">
                 Order #{{ $lastOrderId }} saved as <span class="font-bold">{{ $lastOrderStatus }}</span> · Total {{ $money($lastOrderTotal) }}
+                @if ($lastOrderDue !== null) · Balance due {{ $money($lastOrderDue) }} @endif
             </div>
             <div class="flex items-center gap-2">
                 <a href="{{ url('order-detail/' . $lastOrderId) }}" target="_blank" class="h-9 rounded-lg border border-emerald-300 bg-white px-4 text-sm font-bold leading-9 text-emerald-800 hover:bg-emerald-100">View order</a>
@@ -24,11 +25,18 @@
                 <h2 class="text-base font-bold text-erp-ink">Shift #{{ $closedShift['opening_id'] }} closed</h2>
                 <button type="button" wire:click="$set('closedShift', null)" class="text-sm font-bold text-erp-mute hover:text-erp-ink">Dismiss</button>
             </div>
-            <div class="mt-3 grid gap-3 text-sm sm:grid-cols-3 lg:grid-cols-6">
+            @php $cols = 6 + ($closedShift['advanceCash'] > 0 ? 1 : 0) + ($closedShift['advanceOther'] > 0 ? 1 : 0); @endphp
+            <div class="mt-3 grid gap-3 text-sm sm:grid-cols-3 {{ ['lg:grid-cols-6', 'lg:grid-cols-7', 'lg:grid-cols-8'][$cols - 6] }}">
                 <div><div class="{{ $labelClass }}">Orders</div><div class="mt-1 font-bold text-erp-ink">{{ $closedShift['orders'] }}</div></div>
                 <div><div class="{{ $labelClass }}">Total</div><div class="mt-1 font-bold text-erp-ink">{{ $money($closedShift['total']) }}</div></div>
                 <div><div class="{{ $labelClass }}">Opening cash</div><div class="mt-1 font-bold text-erp-ink">{{ $money($closedShift['opening']) }}</div></div>
                 <div><div class="{{ $labelClass }}">Cash sales</div><div class="mt-1 font-bold text-erp-ink">{{ $money($closedShift['cash']) }}</div></div>
+                @if ($closedShift['advanceCash'] > 0)
+                    <div><div class="{{ $labelClass }}">Advance (cash)</div><div class="mt-1 font-bold text-erp-ink">{{ $money($closedShift['advanceCash']) }}</div></div>
+                @endif
+                @if ($closedShift['advanceOther'] > 0)
+                    <div><div class="{{ $labelClass }}">Advance (non-cash)</div><div class="mt-1 font-bold text-erp-ink">{{ $money($closedShift['advanceOther']) }}</div></div>
+                @endif
                 <div><div class="{{ $labelClass }}">Expected cash</div><div class="mt-1 font-bold text-erp-ink">{{ $money($closedShift['expectedCash']) }}</div></div>
                 <div>
                     <div class="{{ $labelClass }}">Cash in hand</div>
@@ -50,7 +58,7 @@
                 <p class="mt-0.5 text-sm text-erp-mute">Orders are punched into your own shift, like a till on the POS. Close it at the end of the day.</p>
             </div>
             <div class="space-y-4 p-5">
-                @if ($branches->count() > 1)
+                @if ($options['show_branch'] && $branches->count() > 1)
                     <label class="block">
                         <span class="{{ $labelClass }}">Branch</span>
                         <select wire:model.live="branchId" class="{{ $inputClass }}">
@@ -59,6 +67,8 @@
                             @endforeach
                         </select>
                     </label>
+                @elseif ($branchName)
+                    <p class="text-sm text-erp-text">Branch: <span class="font-bold text-erp-ink">{{ $branchName }}</span></p>
                 @endif
                 <label class="block">
                     <span class="{{ $labelClass }}">Opening cash</span>
@@ -77,6 +87,7 @@
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="text-sm text-erp-text">
                 <span class="font-bold text-erp-ink">Shift #{{ $shift->opening_id }}</span>
+                @if ($branchName) · {{ $branchName }} @endif
                 · open since {{ \Carbon\Carbon::parse($shift->date . ' ' . $shift->time)->format('d M, h:i A') }}
                 · opening cash {{ $money($shift->balance) }}
                 @if ($oldShift)
@@ -89,19 +100,28 @@
         </div>
 
         @if ($showClose && $shiftSummary)
-            <div class="mt-3 grid gap-3 border-t border-erp-line pt-3 text-sm sm:grid-cols-2 lg:grid-cols-6">
+            @php $cols = 4 + ($shiftSummary['advanceCash'] > 0 ? 1 : 0) + ($shiftSummary['advanceOther'] > 0 ? 1 : 0); @endphp
+            <div class="mt-3 grid gap-3 border-t border-erp-line pt-3 text-sm sm:grid-cols-3 {{ ['lg:grid-cols-4', 'lg:grid-cols-5', 'lg:grid-cols-6'][$cols - 4] }}">
                 <div><div class="{{ $labelClass }}">Orders</div><div class="mt-1 font-bold text-erp-ink">{{ $shiftSummary['orders'] }}</div></div>
                 <div><div class="{{ $labelClass }}">Total</div><div class="mt-1 font-bold text-erp-ink">{{ $money($shiftSummary['total']) }}</div></div>
                 <div><div class="{{ $labelClass }}">Cash sales</div><div class="mt-1 font-bold text-erp-ink">{{ $money($shiftSummary['cash']) }}</div></div>
+                @if ($shiftSummary['advanceCash'] > 0)
+                    <div><div class="{{ $labelClass }}">Advance (cash)</div><div class="mt-1 font-bold text-erp-ink">{{ $money($shiftSummary['advanceCash']) }}</div></div>
+                @endif
+                @if ($shiftSummary['advanceOther'] > 0)
+                    <div><div class="{{ $labelClass }}">Advance (non-cash)</div><div class="mt-1 font-bold text-erp-ink">{{ $money($shiftSummary['advanceOther']) }}</div></div>
+                @endif
                 <div><div class="{{ $labelClass }}">Expected cash</div><div class="mt-1 font-bold text-erp-ink">{{ $money($shiftSummary['expectedCash']) }}</div></div>
-                <label class="block">
+            </div>
+            <div class="mt-3 flex flex-wrap items-end gap-3">
+                <label class="block w-48">
                     <span class="{{ $labelClass }}">Cash in hand</span>
                     <input type="number" step="any" min="0" wire:model="closingCash" placeholder="{{ $shiftSummary['expectedCash'] }}"
                            class="mt-1 h-9 w-full rounded-md border-erp-line text-sm shadow-sm focus:border-erp focus:ring-erp">
                 </label>
                 <div class="flex items-end gap-2">
                     <button type="button" wire:click="closeShift" wire:confirm="Close this shift? New orders will need a new shift."
-                            class="h-9 rounded-lg border border-rose-200 bg-rose-50 px-4 text-sm font-bold text-rose-700 hover:bg-rose-100">Close Shift</button>
+                            class="h-9 whitespace-nowrap rounded-lg border border-rose-200 bg-rose-50 px-4 text-sm font-bold text-rose-700 hover:bg-rose-100">Close Shift</button>
                     <button type="button" wire:click="$set('showClose', false)" class="h-9 px-2 text-sm font-bold text-erp-mute hover:text-erp-ink">Cancel</button>
                 </div>
             </div>
@@ -242,7 +262,8 @@
                     @endif
                 </div>
 
-                {{-- Status --}}
+                {{-- Status (company ke liye on ho to; warna Delivered) --}}
+                @if ($options['show_status'])
                 <div>
                     <span class="{{ $labelClass }}">Status</span>
                     <div class="mt-1.5 grid grid-cols-2 gap-2">
@@ -257,9 +278,10 @@
                         {{ (string) $status === '4' ? 'Delivered: counted as a sale now and stock is deducted.' : 'Pending: goes to the orders list; stock is not deducted.' }}
                     </p>
                 </div>
+                @endif
 
                 <div class="grid grid-cols-2 gap-3">
-                    @if ($branches->count() > 1)
+                    @if ($options['show_branch'] && $branches->count() > 1)
                         <label class="col-span-2 block">
                             <span class="{{ $labelClass }}">Branch</span>
                             <select wire:model.live="branchId" class="{{ $inputClass }}">
@@ -271,16 +293,18 @@
                     @endif
 
 
-                    <label class="block">
-                        <span class="{{ $labelClass }}">Order type</span>
-                        <select wire:model="orderModeId" class="{{ $inputClass }}">
-                            @foreach ($orderModes as $mode)
-                                <option value="{{ $mode->order_mode_id }}">{{ ucwords(strtolower($mode->order_mode)) }}</option>
-                            @endforeach
-                        </select>
-                    </label>
+                    @if ($options['show_order_type'])
+                        <label class="block">
+                            <span class="{{ $labelClass }}">Order type</span>
+                            <select wire:model="orderModeId" class="{{ $inputClass }}">
+                                @foreach ($orderModes as $mode)
+                                    <option value="{{ $mode->order_mode_id }}">{{ ucwords(strtolower($mode->order_mode)) }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                    @endif
 
-                    <label class="block">
+                    <label class="{{ $options['show_order_type'] ? '' : 'col-span-2' }} block">
                         <span class="{{ $labelClass }}">Payment</span>
                         <select wire:model.live="paymentId" class="{{ $inputClass }}">
                             @foreach ($payments as $payment)
@@ -288,6 +312,22 @@
                             @endforeach
                         </select>
                     </label>
+
+                    @if ($isCredit)
+                        {{-- Customer Credit: abhi kitna liya (advance) aur kis tarah; baaqi customer ke account me --}}
+                        <label class="block">
+                            <span class="{{ $labelClass }}">Advance received</span>
+                            <input type="number" step="any" min="0" wire:model.live.debounce.400ms="advanceAmount" placeholder="0" class="{{ $inputClass }}">
+                        </label>
+                        <label class="block">
+                            <span class="{{ $labelClass }}">Advance paid by</span>
+                            <select wire:model.live="advancePaymentId" class="no-select2 {{ $inputClass }}">
+                                @foreach ($advancePayments as $payment)
+                                    <option value="{{ $payment->payment_id }}">{{ $payment->payment_mode }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                    @endif
 
                 </div>
 
@@ -329,7 +369,15 @@
                     @endif
                     <div class="flex justify-between pt-1 text-lg font-bold text-erp-ink"><span>Total</span><span>{{ $money($totals['total']) }}</span></div>
                     @if ($isCredit)
-                        <p class="text-xs text-amber-700">Customer Credit: the total goes to the customer's balance.</p>
+                        @php
+                            $advance = min(max((float) $advanceAmount, 0), $totals['total']);
+                            $advanceBy = $advancePayments->firstWhere('payment_id', (int) $advancePaymentId)->payment_mode ?? '';
+                        @endphp
+                        @if ($advance > 0)
+                            <div class="flex justify-between text-erp-text"><span>Advance ({{ $advanceBy }})</span><span>− {{ $money($advance) }}</span></div>
+                        @endif
+                        <div class="flex justify-between font-bold text-amber-700"><span>Balance due</span><span>{{ $money($totals['total'] - $advance) }}</span></div>
+                        <p class="text-xs text-amber-700">Customer Credit: the balance due goes to the customer's account.</p>
                     @endif
                 </div>
 

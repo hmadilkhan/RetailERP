@@ -12,7 +12,9 @@ use RuntimeException;
  *  - status ka option: 1 Pending (POS booking jaisa) ya 4 Delivered (sale);
  *  - Delivered pe stock POS ki tarah katta hai (lot FEFO, branch.allow_negative_stock ho to minus) + stock report row,
  *    line ki total_cost kate hue lots ki cost se; Pending pe stock nahi chhedta;
- *  - Customer Credit (payment 3) pe customer_account row (POS add_cust_account jaisi);
+ *  - Customer Credit (payment 3) pe customer_account row (POS add_cust_account jaisi); saath me advance (koi bhi payment
+ *    type, default Card): receive_amount = advance, baaqi udhaar; ledger row credit = advance, payment_mode_id = advance
+ *    ki type, received 0 — POS advance booking jaisa (dashboard "adv booking cash / card" isi se ginta hai);
  *  - terminal / shift user nahi chunta: user ka is branch ka web terminal aur us ka khula shift (OrderPunchShiftService);
  *    shift khula na ho to order nahi banta. Sales person nahi (POS jaisa 0).
  * Har value server pe dobara jaanchi / ginni jati hai — browser ka total nahi maana jata.
@@ -21,6 +23,9 @@ class OrderPunchService
 {
     public const STATUSES = [1 => 'Pending', 4 => 'Delivered'];
     public const CREDIT_PAYMENT = 3;
+    public const CARD_PAYMENT = 2;
+    /** Order type ka field chhupa ho to (sales_order_mode 1 = TAKE AWAY) */
+    public const TAKEAWAY_MODE = 1;
     /** ONLINE (website) aur REMINDER yahan se nahi */
     private const HIDDEN_MODES = [4, 9];
 
@@ -196,7 +201,8 @@ class OrderPunchService
 
     /**
      * $in: company_id, user_id, allowed_branch_ids[], branch_id, order_mode_id, payment_id,
-     *      customer_id, status (1|4), items[] (product_id, qty, price, note), discount_type (amount|percent), discount_value, tax_id
+     *      customer_id, status (1|4), items[] (product_id, qty, price, note), discount_type (amount|percent), discount_value, tax_id,
+     *      advance_amount, advance_payment_id (sirf Customer Credit pe)
      * Terminal = user ka is branch ka web terminal, opening = us ka khula shift.
      * @return int sales_receipts.id
      */
@@ -263,9 +269,27 @@ class OrderPunchService
 
         $discountType = ($in['discount_type'] ?? 'amount') === 'percent' ? 'percent' : 'amount';
         $totals = self::totals($lines, $discountType, $in['discount_value'] ?? 0, $taxRate);
-        $received = $paymentId === self::CREDIT_PAYMENT ? 0 : $totals['total'];
+        $received = $totals['total'];
+        $advanceMode = $paymentId;
+        if ($paymentId === self::CREDIT_PAYMENT) {
+            $advance = trim((string) ($in['advance_amount'] ?? ''));
+            if ($advance !== '' && (!is_numeric($advance) || (float) $advance < 0)) {
+                throw new RuntimeException('Please enter a valid advance amount.');
+            }
+            $received = round((float) $advance, 2);
+            if ($received - $totals['total'] > 0.001) {
+                throw new RuntimeException('Advance cannot be more than the order total.');
+            }
+            $advanceMode = self::CREDIT_PAYMENT;
+            if ($received > 0) {
+                $advanceMode = (int) ($in['advance_payment_id'] ?? 0);
+                if ($advanceMode === self::CREDIT_PAYMENT || !$this->payments()->contains('payment_id', $advanceMode)) {
+                    throw new RuntimeException('Please select how the advance was paid.');
+                }
+            }
+        }
 
-        return DB::transaction(function () use ($in, $companyId, $branchId, $terminalId, $status, $paymentId, $taxRate, $lines, $totals, $received, $shifts) {
+        return DB::transaction(function () use ($in, $companyId, $branchId, $terminalId, $status, $paymentId, $taxRate, $lines, $totals, $received, $advanceMode, $shifts) {
             $now = date('Y-m-d H:i:s');
             // Terminal row lock: is terminal ke orders ek ke baad ek — receipt no dohraya na jaye, shift isi dauran band na ho
             DB::table('terminal_details')->where('terminal_id', $terminalId)->lockForUpdate()->first();
@@ -350,10 +374,10 @@ class OrderPunchService
                     'receipt_no' => $orderId,
                     'total_amount' => $totals['total'],
                     'debit' => 0,
-                    'credit' => 0,
-                    'balance' => (float) $last + $totals['total'],
+                    'credit' => $received, // advance (0 = poora udhaar); customer ka baaqi = total_amount − credit
+                    'balance' => (float) $last + $totals['total'] - $received,
                     'terminal_id' => $terminalId,
-                    'payment_mode_id' => self::CREDIT_PAYMENT,
+                    'payment_mode_id' => $advanceMode, // advance ki type (1 cash, 2 card …), advance na ho to 3
                     'received' => 0,
                     'opening_id' => (int) $openingId,
                     'user_id' => (int) $in['user_id'],

@@ -10,7 +10,7 @@ use RuntimeException;
  *  - har user ka har branch me apna web terminal (terminal_details.terminal_type = 'web'), pehli baar shift kholte waqt khud banta hai;
  *  - shift = sales_opening (user, opening cash, status 1) → band = sales_closing (closing cash) + status 2
  *    (webservice sales_openning / sales_closing jaisa), taake shift-wise orders, declaration, dashboard sab POS shift ki tarah.
- * Ek terminal pe ek waqt me ek hi khula shift.
+ * Ek terminal pe ek waqt me ek hi khula shift. Expected cash = opening + Cash orders + Customer Credit pe cash advance.
  */
 class OrderPunchShiftService
 {
@@ -133,13 +133,25 @@ class OrderPunchShiftService
         );
         $opening = (float) DB::table('sales_opening')->where('opening_id', $openingId)->value('balance');
 
+        // Customer Credit orders pe liya advance (ledger row: credit = advance, payment_mode_id = advance ki type)
+        $advance = DB::selectOne(
+            'SELECT IFNULL(SUM(CASE WHEN ca.payment_mode_id = 1 THEN ca.credit ELSE 0 END), 0) AS cash,
+                    IFNULL(SUM(CASE WHEN ca.payment_mode_id <> 1 THEN ca.credit ELSE 0 END), 0) AS other
+             FROM customer_account ca JOIN sales_receipts r ON r.id = ca.receipt_no
+             WHERE r.opening_id = ? AND r.payment_id = 3 AND ca.opening_id = ? AND ca.received = 0 AND ca.credit > 0
+               AND r.status NOT IN (5, 12) AND IFNULL(r.void_receipt, 0) = 0',
+            [$openingId, $openingId]
+        );
+
         return [
             'orders' => (int) $row->orders,
             'total' => (float) $row->total,
             'delivered' => (float) $row->delivered,
             'cash' => (float) $row->cash,
+            'advanceCash' => (float) $advance->cash,
+            'advanceOther' => (float) $advance->other,
             'opening' => $opening,
-            'expectedCash' => round($opening + (float) $row->cash, 2),
+            'expectedCash' => round($opening + (float) $row->cash + (float) $advance->cash, 2),
         ];
     }
 

@@ -2,6 +2,7 @@
 
 namespace App\Livewire\OrderPunch;
 
+use App\Models\OrderPunchSetting;
 use App\Services\OrderPunch\OrderPunchAvailability;
 use App\Services\OrderPunch\OrderPunchService;
 use App\Services\OrderPunch\OrderPunchShiftService;
@@ -12,12 +13,13 @@ use Throwable;
 
 // Order Punch: ERP se seedha order — customer, items, discount, status (Pending / Delivered). Sirf jis company pe on ho.
 // Terminal / sales person nahi: har user ka apna web terminal + shift (Open Shift / Close Shift), POS cashier jaisa.
+// Branch / Order type / Status company-wise optional (Order Punch Setup); chhupe hon to session branch, Take Away, Delivered.
 class OrderPunch extends Component
 {
     public $branchId = '';
     public $orderModeId = '';
     public $paymentId = '1';
-    public $status = '1';
+    public $status = '4';
 
     public $openingCash = '';
     public $closingCash = '';
@@ -36,6 +38,10 @@ class OrderPunch extends Component
     /** @var array<int, array{product_id:int, name:string, code:string, price:float|string, qty:float|string, note:string, stock:float}> */
     public $items = [];
 
+    /** Customer Credit pe abhi liya advance aur us ki payment type (default Card) */
+    public $advanceAmount = '';
+    public $advancePaymentId = '2';
+
     public $discountType = 'amount';
     public $discountValue = '';
     public $taxId = '';
@@ -43,6 +49,10 @@ class OrderPunch extends Component
     public $lastOrderId = null;
     public $lastOrderTotal = null;
     public $lastOrderStatus = null;
+    public $lastOrderDue = null;
+
+    /** Is request ke liye company ke field options (public nahi: browser se badle na ja saken) */
+    private ?array $fieldOptions = null;
 
     public function mount(): void
     {
@@ -52,10 +62,49 @@ class OrderPunch extends Component
         $own = $branches->firstWhere('branch_id', (int) session('branch'));
         $this->branchId = (string) ($own->branch_id ?? $branches->first()->branch_id ?? '');
 
-        $modes = $this->service()->orderModes();
-        $this->orderModeId = (string) ($modes->firstWhere('order_mode_id', 1)->order_mode_id ?? $modes->first()->order_mode_id ?? '');
+        $this->orderModeId = $this->defaultOrderModeId();
+        $this->applyDefaults();
 
         $this->useWalkIn();
+    }
+
+    private function options(): array
+    {
+        return $this->fieldOptions ??= OrderPunchSetting::fieldOptions($this->companyId());
+    }
+
+    private function defaultBranchId(): string
+    {
+        $branches = $this->branches();
+        $own = $branches->firstWhere('branch_id', (int) session('branch'));
+
+        return (string) ($own->branch_id ?? $branches->first()->branch_id ?? '');
+    }
+
+    private function defaultOrderModeId(): string
+    {
+        $modes = $this->service()->orderModes();
+
+        return (string) ($modes->firstWhere('order_mode_id', OrderPunchService::TAKEAWAY_MODE)->order_mode_id ?? $modes->first()->order_mode_id ?? '');
+    }
+
+    /** Jo field form me nahi, us ki value hamesha default (browser se bheji value nahi maani jati) */
+    private function applyDefaults(): void
+    {
+        $options = $this->options();
+        if (!$options['show_branch']) {
+            $default = $this->defaultBranchId();
+            if ((string) $this->branchId !== $default) {
+                $this->branchId = $default;
+                $this->updatedBranchId();
+            }
+        }
+        if (!$options['show_order_type']) {
+            $this->orderModeId = $this->defaultOrderModeId();
+        }
+        if (!$options['show_status']) {
+            $this->status = (string) array_search('Delivered', OrderPunchService::STATUSES, true);
+        }
     }
 
     private function service(): OrderPunchService
@@ -97,6 +146,7 @@ class OrderPunch extends Component
     public function openShift(): void
     {
         $this->resetErrorBag();
+        $this->applyDefaults();
         if (!$this->branchAllowed()) {
             $this->addError('shift', 'Please select a branch.');
             return;
@@ -243,6 +293,7 @@ class OrderPunch extends Component
     public function place(): void
     {
         $this->resetErrorBag();
+        $this->applyDefaults();
 
         try {
             $orderId = $this->service()->place([
@@ -258,6 +309,8 @@ class OrderPunch extends Component
                 'discount_type' => $this->discountType,
                 'discount_value' => $this->discountValue,
                 'tax_id' => $this->taxId,
+                'advance_amount' => $this->advanceAmount,
+                'advance_payment_id' => $this->advancePaymentId,
             ]);
         } catch (RuntimeException $e) {
             $this->addError('order', $e->getMessage());
@@ -270,10 +323,16 @@ class OrderPunch extends Component
 
         $this->lastOrderId = $orderId;
         $this->lastOrderTotal = $this->totals()['total'];
+        $this->lastOrderDue = $this->isCredit() ? max(0, round($this->lastOrderTotal - (float) $this->advanceAmount, 2)) : null;
         $this->lastOrderStatus = OrderPunchService::STATUSES[(int) $this->status] ?? '';
 
-        $this->reset('items', 'discountType', 'discountValue', 'taxId', 'productSearch');
+        $this->reset('items', 'discountType', 'discountValue', 'taxId', 'productSearch', 'advanceAmount', 'advancePaymentId');
         $this->useWalkIn();
+    }
+
+    private function isCredit(): bool
+    {
+        return (int) $this->paymentId === OrderPunchService::CREDIT_PAYMENT;
     }
 
     private function taxRate(): float
@@ -292,15 +351,21 @@ class OrderPunch extends Component
 
     public function render()
     {
+        $this->applyDefaults();
+        $options = $this->options();
         $branchId = (int) $this->branchId;
         $shift = $this->currentShift();
 
+        $branches = $this->branches();
+
         return view('livewire.order-punch.order-punch', [
-            'branches' => $this->branches(),
+            'branches' => $branches,
+            'branchName' => $branches->firstWhere('branch_id', $branchId)->branch_name ?? '',
             'shift' => $shift,
             'shiftSummary' => $shift && $this->showClose ? $this->shifts()->summary((int) $shift->opening_id) : null,
             'orderModes' => $this->service()->orderModes(),
             'payments' => $this->service()->payments(),
+            'advancePayments' => $this->service()->payments()->where('payment_id', '!=', OrderPunchService::CREDIT_PAYMENT)->values(),
             'taxes' => $this->service()->taxes($this->companyId()),
             'statuses' => OrderPunchService::STATUSES,
             'customerResults' => strlen(trim((string) $this->customerSearch)) >= 1
@@ -308,10 +373,13 @@ class OrderPunch extends Component
             'productResults' => strlen(trim((string) $this->productSearch)) >= 1
                 ? $this->service()->searchProducts($this->companyId(), $branchId, (string) $this->productSearch) : collect(),
             'totals' => $this->totals(),
-            'isCredit' => (int) $this->paymentId === OrderPunchService::CREDIT_PAYMENT,
+            'isCredit' => $this->isCredit(),
+            'options' => $options,
         ])->layout('layouts.master-tailwind', [
             'title' => 'Order Punch',
-            'subtitle' => 'Punch an order for a customer: add items, choose Pending or Delivered, and place it.',
+            'subtitle' => $options['show_status']
+                ? 'Punch an order for a customer: add items, choose Pending or Delivered, and place it.'
+                : 'Punch an order for a customer: add items and place it.',
         ]);
     }
 }

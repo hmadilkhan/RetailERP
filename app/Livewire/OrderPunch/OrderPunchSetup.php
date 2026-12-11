@@ -5,7 +5,6 @@ namespace App\Livewire\OrderPunch;
 use App\Models\Company;
 use App\Models\OrderPunchSetting;
 use App\Services\OrderPunch\OrderPunchAvailability;
-use Illuminate\Support\Facades\Schema;
 use Livewire\Component;
 
 // Super admin (roleId 1): Order Punch kis company ko mile. Company ke andar kaun dekhe = Roles (menu "Order Punch").
@@ -33,6 +32,20 @@ class OrderPunchSetup extends Component
         session()->flash('punch_message', 'Order Punch turned off for this company. Orders already punched stay as they are.');
     }
 
+    /** Form me Branch / Order type / Status dikhe ya nahi (band = chhupa, default lagta hai) */
+    public function toggleOption(int $companyId, string $key): void
+    {
+        abort_unless((int) session('roleId') === 1, 403);
+        if (!array_key_exists($key, OrderPunchSetting::FIELD_OPTIONS) || !OrderPunchSetting::hasFieldOptions()) {
+            return;
+        }
+
+        $setting = OrderPunchSetting::where('company_id', $companyId)->where('enabled', true)->first();
+        if ($setting) {
+            $setting->update([$key => !$setting->getAttribute($key)]);
+        }
+    }
+
     private function save(bool $enabled): void
     {
         abort_unless((int) session('roleId') === 1, 403);
@@ -49,7 +62,12 @@ class OrderPunchSetup extends Component
 
     public function render()
     {
-        $ready = Schema::hasTable('order_punch_settings');
+        try {
+            OrderPunchSetting::query()->limit(1)->get(); // information_schema temporary table nahi dekhta, is liye seedhi query
+            $ready = true;
+        } catch (\Illuminate\Database\QueryException $e) {
+            $ready = false;
+        }
         $companies = Company::where('status_id', 1)->orderBy('name')->get(['company_id', 'name']);
         $settings = $ready ? OrderPunchSetting::where('enabled', true)->orderBy('company_id')->get() : collect();
 
@@ -61,6 +79,7 @@ class OrderPunchSetup extends Component
                 'name' => $companies->firstWhere('company_id', $s->company_id)->name ?? ('#' . $s->company_id),
             ]),
             'selectedOn' => $this->companyId !== '' && $settings->contains('company_id', (int) $this->companyId),
+            'fieldOptions' => OrderPunchSetting::hasFieldOptions() ? OrderPunchSetting::FIELD_OPTIONS : [],
         ])->layout('layouts.master-tailwind', [
             'title' => 'Order Punch Setup',
             'subtitle' => 'Choose which companies get the Order Punch screen.',

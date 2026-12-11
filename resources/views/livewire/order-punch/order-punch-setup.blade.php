@@ -58,6 +58,9 @@
                 <thead class="text-left"><tr>
                     <th class="py-2 {{ $labelClass }}">Company</th>
                     <th class="py-2 {{ $labelClass }}">Turned on</th>
+                    @foreach ($fieldOptions as $label)
+                        <th class="py-2 text-center {{ $labelClass }}">{{ $label }}</th>
+                    @endforeach
                     <th class="py-2 text-right {{ $labelClass }}"></th>
                 </tr></thead>
                 <tbody class="divide-y divide-erp-line">
@@ -65,16 +68,29 @@
                         <tr wire:key="op-{{ $row['setting']->company_id }}">
                             <td class="py-2 font-semibold text-erp-ink">{{ $row['name'] }} <span class="font-normal text-erp-mute">#{{ $row['setting']->company_id }}</span></td>
                             <td class="py-2 text-erp-text">{{ optional($row['setting']->enabled_at)->format('d M Y') }}</td>
+                            @foreach ($fieldOptions as $key => $label)
+                                @php $on = (bool) $row['setting']->getAttribute($key); @endphp
+                                <td class="py-2 text-center">
+                                    <button type="button" wire:click="toggleOption({{ $row['setting']->company_id }}, '{{ $key }}')"
+                                            title="{{ $on ? 'Shown in the form: click to hide' : 'Hidden: click to show in the form' }}"
+                                            class="rounded-full px-2.5 py-1 text-xs font-bold {{ $on ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' : 'bg-slate-100 text-erp-mute ring-1 ring-erp-line' }}">
+                                        {{ $on ? 'Shown' : 'Hidden' }}
+                                    </button>
+                                </td>
+                            @endforeach
                             <td class="py-2 text-right">
                                 <button type="button" wire:click="disable({{ $row['setting']->company_id }})" wire:confirm="Turn off Order Punch for {{ $row['name'] }}?"
                                         class="text-xs font-bold text-rose-600 hover:text-rose-800">Turn off</button>
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="3" class="py-3 text-erp-mute">No company has Order Punch yet.</td></tr>
+                        <tr><td colspan="{{ 3 + count($fieldOptions) }}" class="py-3 text-erp-mute">No company has Order Punch yet.</td></tr>
                     @endforelse
                 </tbody>
             </table>
+            @if ($fieldOptions)
+                <p class="mt-3 text-xs text-erp-mute">Hidden fields use defaults: Branch = the user's login branch, Order type = Take Away, Status = Delivered.</p>
+            @endif
         </div>
     </div>
 </div>
