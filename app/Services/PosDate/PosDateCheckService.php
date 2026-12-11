@@ -129,8 +129,14 @@ class PosDateCheckService
         $state = $this->state((int) $s->terminal_id, PHP_INT_MAX);
         // shift ka counter nahi hota — peeche wala qaida seedha terminal ki yaad se
         $rule = $this->rule((string) $s->date, $device, null, $state, $now);
-        if (!$rule && $state && $device && $device->lt(Carbon::parse($state->last_good_at)->subDays(self::BACK_DAYS))) {
-            $rule = 'backwards';
+        // Sirf tab jab yaad (aakhri sahi bill) is shift se PEHLE wali shift ki ho — warna ye shift nayi nahi
+        // (cron overlap me dobara dekhi gayi purani shift, ya isi shift ke baad ke sahi bills) aur ghalat "peeche" lagti.
+        if (!$rule && $state && $device && !empty($state->last_good_receipt_id)
+            && $device->lt(Carbon::parse($state->last_good_at)->subDays(self::BACK_DAYS))) {
+            $goodOpening = (int) DB::table('sales_receipts')->where('id', $state->last_good_receipt_id)->value('opening_id');
+            if ($goodOpening > 0 && $goodOpening < (int) $s->opening_id) {
+                $rule = 'backwards';
+            }
         }
         if (!$rule) {
             return null;
