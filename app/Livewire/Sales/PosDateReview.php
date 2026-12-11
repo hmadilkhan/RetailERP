@@ -75,6 +75,73 @@ class PosDateReview extends Component
         $this->runApprove($dates, (bool) ($this->fixShift[$key] ?? false), $key);
     }
 
+    /** "Yes, fix it": mashwara wali date (server pe dobara nikali — form ki value nahi). */
+    public function approveSuggested(string $key): void
+    {
+        $this->authorizeRole();
+        $group = $this->findGroup($key);
+        if (!$group) {
+            return;
+        }
+        $s = $this->service()->suggest($group);
+        if (!$s->date || $s->mixed || $s->certainty === 'Confirm karo') {
+            session()->flash('pdr_error', 'We are not sure of the day for these bills. Choose the day yourself.');
+            return;
+        }
+        $dates = [];
+        foreach ($group->bills as $b) {
+            $dates[(int) $b->receipt_id] = $s->date;
+        }
+        $this->runApprove($dates, (bool) ($this->fixShift[$key] ?? $group->shift_wrong), $key);
+    }
+
+    /** Saare "Pakka" (ek hi din, dono taraf sahi bill usi din) groups ek saath — baaqi user ke liye. */
+    public function approveAllSure(): void
+    {
+        $this->authorizeRole();
+        $branch = $this->branchId !== '' ? (int) $this->branchId : null;
+        $started = microtime(true);
+        $bills = 0;
+        $cards = 0;
+        $left = 0;
+        $accounting = [];
+        foreach ($this->service()->groups($this->companyId(), 'pending', $branch) as $group) {
+            if (microtime(true) - $started > 60) {
+                $left++;
+                continue; // LiteSpeed ~120 s — baaqi agli dafa
+            }
+            $s = $this->service()->suggest($group);
+            if ($s->certainty !== 'Pakka' || !$s->date || $s->mixed) {
+                $left++;
+                continue;
+            }
+            $dates = [];
+            foreach ($group->bills as $b) {
+                $dates[(int) $b->receipt_id] = $s->date;
+            }
+            try {
+                $res = $this->service()->approve($this->companyId(), $dates, (bool) ($this->fixShift[$group->key] ?? $group->shift_wrong), $this->userId());
+            } catch (InvalidArgumentException) {
+                $left++;
+                continue;
+            }
+            $bills += $res['bills'];
+            $cards++;
+            $accounting = array_merge($accounting, $res['accounting_dates']);
+            unset($this->groupDate[$group->key], $this->fixShift[$group->key]);
+        }
+        $this->open = null;
+        $this->page = 1;
+        $msg = $cards
+            ? "Fixed {$bills} " . ($bills === 1 ? 'bill' : 'bills') . " in {$cards} " . ($cards === 1 ? 'card' : 'cards') . '.'
+            : 'No card was sure enough to fix by itself.';
+        $msg .= $left ? " {$left} " . ($left === 1 ? 'card needs' : 'cards need') . ' you to check.' : '';
+        if ($accounting) {
+            $msg .= ' Accounting: re-post ' . implode(', ', array_unique($accounting)) . ' from Posting Rules (Post Now).';
+        }
+        session()->flash('pdr_message', $msg);
+    }
+
     public function approveEach(string $key): void
     {
         $this->authorizeRole();
@@ -109,7 +176,7 @@ class PosDateReview extends Component
             return;
         }
         $n = $this->service()->undo($this->companyId(), array_map(fn ($b) => (int) $b->id, $group->bills), $this->userId());
-        session()->flash('pdr_message', "{$n} bills are back in Pending" . ($this->status === 'approved' ? ' with their machine date restored.' : '.'));
+        session()->flash('pdr_message', "{$n} bills are back in To check" . ($this->status === 'approved' ? ' with their old machine date.' : '.'));
     }
 
     public function approveShift(int $flagId): void
@@ -189,7 +256,7 @@ class PosDateReview extends Component
         }
         $this->open = null;
         unset($this->groupDate[$key], $this->fixShift[$key]);
-        $msg = "{$res['bills']} bills updated" . ($res['shift'] ? ' and the shift date was fixed' : '') . '.';
+        $msg = "{$res['bills']} " . ($res['bills'] === 1 ? 'bill' : 'bills') . ' moved to the right day' . ($res['shift'] ? ' and the shift date was fixed' : '') . '.';
         if ($res['accounting_dates']) {
             $msg .= ' Accounting: re-post ' . implode(', ', $res['accounting_dates']) . ' from Posting Rules (Post Now); automatic posting only rechecks the last '
                 . PosDateReviewService::POSTING_LOOKBACK . ' days.';

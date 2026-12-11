@@ -1,25 +1,33 @@
 <div class="space-y-6">
     @php
-        $labelClass = 'text-[11px] font-bold uppercase tracking-[0.16em] text-erp-mute';
         $input = 'h-9 rounded-lg border-erp-line text-sm shadow-sm focus:border-erp focus:ring-erp';
         $btn = 'h-9 rounded-lg border border-erp-line bg-white px-3 text-sm font-bold text-erp-text transition hover:bg-slate-50';
         $btnPrimary = 'h-9 rounded-lg bg-erp px-4 text-sm font-bold text-white transition hover:opacity-90';
-        $certClass = [
-            'Pakka' => 'bg-emerald-50 text-emerald-700 border-emerald-200',
-            'Andaza' => 'bg-amber-50 text-amber-700 border-amber-200',
-            'Confirm karo' => 'bg-rose-50 text-rose-700 border-rose-200',
+        $btnLink = 'h-9 px-1 text-sm font-semibold text-erp-mute underline-offset-2 hover:text-erp-ink hover:underline';
+        // yaqeen: kitna pakka hai asli din
+        $sure = [
+            'Pakka' => ['Sure', 'bg-emerald-50 text-emerald-700 border-emerald-200'],
+            'Andaza' => ['Most likely', 'bg-amber-50 text-amber-700 border-amber-200'],
+            'Confirm karo' => ['Not sure — ask the branch', 'bg-rose-50 text-rose-700 border-rose-200'],
         ];
-        $certLabel = ['Pakka' => 'Sure', 'Andaza' => 'Estimate', 'Confirm karo' => 'Please confirm'];
-        $ruleLabel = [
-            'impossible' => 'Impossible date', 'future' => 'Date in the future', 'backwards' => 'Date went back',
-            'history' => 'Found in old bills', 'with_bills' => 'Fixed with bills',
-        ];
-        $fmt = fn ($dt) => $dt ? \Carbon\Carbon::parse($dt)->format('d M Y, h:i A') : '—';
+        $fmtSafe = function ($d, $f) {
+            if (!$d) return '—';
+            try { return \Carbon\Carbon::parse($d)->format($f); } catch (\Throwable) { return (string) $d; }
+        };
+        $day = fn ($d) => $fmtSafe($d, 'd M Y');
+        $dayTime = fn ($d) => $fmtSafe($d, 'd M Y, h:i A');
+        $machineShown = function ($date, $time) {
+            try {
+                return \Carbon\Carbon::parse(trim($date . ' ' . $time))->format('d M Y, h:i A');
+            } catch (\Throwable) {
+                return trim($date . ' ' . substr((string) $time, 0, 5));
+            }
+        };
         $statusText = function ($b) {
             $st = (int) $b->order_status;
             if ($st === 4 && !(int) $b->void_receipt) return 'Delivered';
             if ($st === 12 || ($st === 4 && (int) $b->void_receipt)) return 'Void';
-            return [5 => 'Cancelled', 7 => 'Hold', 8 => 'Hold', 14 => 'Return'][$st] ?? 'Booked / open';
+            return [5 => 'Cancelled', 7 => 'Hold', 8 => 'Hold', 14 => 'Return'][$st] ?? 'Booked';
         };
         $today = now()->toDateString();
     @endphp
@@ -34,11 +42,15 @@
     <div class="rounded-lg border border-erp-line bg-white shadow-sm">
         <div class="border-b border-erp-line px-5 py-4">
             <h2 class="text-base font-bold text-erp-ink">POS Date Review</h2>
-            <p class="mt-0.5 text-sm text-erp-mute">
-                POS bills whose date looks wrong because the machine's clock was wrong (for example 01 Jan 2010 after the battery ran out).
-                The POS only reports them; nothing is changed until you approve a date here. The suggested date comes from the bills just before
-                and after on the same machine that reached the server on their own day.
-            </p>
+            <p class="mt-1 text-sm text-erp-text">Some POS machines had a wrong clock, so their bills were saved on a wrong day (for example 2023 or 2010). Those sales are missing from the right day in your reports.</p>
+            <ol class="mt-3 grid gap-2 text-sm text-erp-text md:grid-cols-3">
+                <li class="flex gap-2"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-erp text-xs font-bold text-white">1</span>
+                    <span>Each card shows the <b class="text-rose-700">wrong date</b> the machine saved.</span></li>
+                <li class="flex gap-2"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-erp text-xs font-bold text-white">2</span>
+                    <span>We work out the <b class="text-emerald-700">real day</b> from the bills made just before and after on the same machine.</span></li>
+                <li class="flex gap-2"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-erp text-xs font-bold text-white">3</span>
+                    <span>Press <b>Yes, fix it</b>. Nothing changes until you do, and you can undo it later.</span></li>
+            </ol>
         </div>
 
         @if (!$ready)
@@ -46,164 +58,187 @@
         @else
             <div class="flex flex-wrap items-end gap-4 border-b border-erp-line px-5 py-4">
                 <div class="flex rounded-lg border border-erp-line p-0.5">
-                    @foreach (['pending' => 'Pending', 'approved' => 'Approved', 'ignored' => 'Marked correct'] as $k => $label)
+                    @foreach (['pending' => 'To check', 'approved' => 'Fixed', 'ignored' => 'Left as it was'] as $k => $label)
                         <button type="button" wire:click="$set('status', '{{ $k }}')"
                                 class="rounded-md px-3 py-1.5 text-sm font-bold {{ $status === $k ? 'bg-erp text-white' : 'text-erp-text hover:bg-slate-50' }}">
-                            {{ $label }} <span class="ml-1 text-xs opacity-80">{{ number_format((int) ($counts[$k] ?? 0)) }}</span>
+                            {{ $label }} <span class="ml-1 text-xs opacity-80">{{ number_format((int) ($counts[$k] ?? 0)) }} bills</span>
                         </button>
                     @endforeach
                 </div>
-                <label class="block"><span class="{{ $labelClass }}">Branch</span>
-                    <select wire:model.live="branchId" class="no-select2 mt-1 block w-64 {{ $input }}">
+                <label class="block"><span class="text-xs font-bold text-erp-mute">Branch</span>
+                    <select wire:model.live="branchId" class="mt-1 block w-64 {{ $input }}">
                         <option value="">All branches</option>
                         @foreach ($branches as $br)
                             <option value="{{ $br->branch_id }}">{{ $br->branch_name }}</option>
                         @endforeach
                     </select>
                 </label>
-                <div class="ml-auto text-sm text-erp-mute">{{ number_format($total) }} {{ \Illuminate\Support\Str::plural('group', $total) }} of bills</div>
+                @if ($status === 'pending' && $total > 0)
+                    <div class="ml-auto text-right">
+                        <button type="button" wire:click="approveAllSure" wire:loading.attr="disabled" wire:target="approveAllSure"
+                                wire:confirm="Fix every card marked 'Sure'{{ $branchId !== '' ? ' in this branch' : '' }} to its suggested day?"
+                                class="{{ $btnPrimary }} disabled:opacity-50">
+                            <span wire:loading.remove wire:target="approveAllSure">Fix all "Sure" cards</span>
+                            <span wire:loading wire:target="approveAllSure">Fixing…</span>
+                        </button>
+                        <div class="mt-1 text-xs text-erp-mute">Cards that are not sure are left for you to check.</div>
+                    </div>
+                @endif
             </div>
 
             <div class="divide-y divide-erp-line">
                 @forelse ($groups as $g)
                     @php
                         $s = $g->suggestion ?? null;
-                        $machineFrom = collect($g->bills)->first();
-                        $machineTo = collect($g->bills)->last();
-                        $counts_ = collect($g->bills)->pluck('machine_count')->filter();
+                        $first = collect($g->bills)->first();
+                        $last = collect($g->bills)->last();
+                        $n = count($g->bills);
+                        $cert = $s ? $sure[$s->certainty] : null;
+                        // na-pakka: ek-click "Yes" nahi — date ka khana khula, andaza bhara hua
+                        $oneClick = $s && $s->date && !$s->mixed && $s->certainty !== 'Confirm karo';
                     @endphp
-                    <div class="px-5 py-4" wire:key="grp-{{ $g->key }}">
-                        <div class="flex flex-wrap items-start justify-between gap-3">
-                            <div>
-                                <div class="text-sm font-bold text-erp-ink">{{ $g->branch_name }} · {{ $g->terminal_name }}</div>
-                                <div class="mt-0.5 text-sm text-erp-mute">
-                                    {{ count($g->bills) }} {{ \Illuminate\Support\Str::plural('bill', count($g->bills)) }} ·
-                                    Rs {{ number_format($g->amount) }} · {{ $g->delivered }} delivered
-                                    @if ($g->opening_id) · Shift #{{ $g->opening_id }} @endif
-                                </div>
-                            </div>
-                            <div class="flex flex-wrap gap-1">
-                                @foreach ($g->rules as $r)
-                                    <span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-erp-mute">{{ $ruleLabel[$r] ?? $r }}</span>
-                                @endforeach
-                            </div>
+                    <div class="px-5 py-5" wire:key="grp-{{ $g->key }}" x-data="{ other: {{ $oneClick ? 'false' : 'true' }} }">
+                        <div class="flex flex-wrap items-baseline justify-between gap-2">
+                            <div class="text-sm font-bold text-erp-ink">{{ $g->branch_name }} <span class="font-normal text-erp-mute">· machine {{ $g->terminal_name }}</span></div>
+                            <div class="text-sm text-erp-mute">{{ $n }} {{ \Illuminate\Support\Str::plural('bill', $n) }} · <b class="text-erp-ink">Rs {{ number_format($g->amount) }}</b></div>
                         </div>
 
-                        <dl class="mt-3 grid gap-x-6 gap-y-2 text-sm md:grid-cols-2 xl:grid-cols-3">
-                            <div><dt class="{{ $labelClass }}">Date on the machine</dt>
-                                <dd class="font-semibold text-rose-700">{{ $machineFrom->device_date }} {{ substr((string) $machineFrom->device_time, 0, 5) }}
-                                    @if (count($g->bills) > 1) → {{ substr((string) $machineTo->device_time, 0, 5) }} @endif
-                                    @if ($counts_->isNotEmpty()) <span class="font-normal text-erp-mute">(counter {{ $counts_->min() }}@if ($counts_->max() != $counts_->min())–{{ $counts_->max() }}@endif)</span> @endif
-                                </dd></div>
-                            <div><dt class="{{ $labelClass }}">Reached the server</dt>
-                                <dd>{{ $fmt($g->received_from) }}@if ($g->received_to && substr($g->received_to, 0, 16) !== substr((string) $g->received_from, 0, 16)) → {{ $fmt($g->received_to) }}@endif</dd></div>
-                            @if ($status === 'pending' && $s)
-                                <div><dt class="{{ $labelClass }}">Correct bill before / after</dt>
-                                    <dd>
-                                        @if ($s->prev) #{{ $s->prev->count }} · {{ $s->prev->at->format('d M Y, h:i A') }} @else <span class="text-erp-mute">none found</span> @endif
-                                        <span class="text-erp-mute">/</span>
-                                        @if ($s->next) #{{ $s->next->count }} · {{ $s->next->at->format('d M Y, h:i A') }} @else <span class="text-erp-mute">none found</span> @endif
-                                    </dd></div>
-                            @elseif ($status !== 'pending')
-                                <div><dt class="{{ $labelClass }}">{{ $status === 'approved' ? 'Changed to' : 'Marked correct' }}</dt>
-                                    <dd>{{ $status === 'approved' ? implode(', ', $g->new_dates) : '' }} <span class="text-erp-mute">on {{ $fmt($g->action_at) }}</span></dd></div>
-                            @endif
-                        </dl>
-
-                        @if ($status === 'pending')
-                            <div class="mt-3 flex flex-wrap items-end gap-3 rounded-lg bg-slate-50 px-4 py-3">
-                                <div class="text-sm">
-                                    <div class="{{ $labelClass }}">Suggested date</div>
-                                    <div class="mt-1 flex items-center gap-2">
-                                        <span class="font-bold text-erp-ink">{{ $s && $s->date ? \Carbon\Carbon::parse($s->date)->format('d M Y') : '—' }}</span>
-                                        @if ($s)
-                                            <span class="rounded-full border px-2 py-0.5 text-xs font-bold {{ $certClass[$s->certainty] }}">{{ $certLabel[$s->certainty] }}</span>
-                                        @endif
-                                        @if ($s && $s->mixed) <span class="text-xs font-semibold text-amber-700">bills fall on different days — use "Each bill"</span> @endif
-                                    </div>
-                                </div>
-                                <label class="block"><span class="{{ $labelClass }}">Correct date</span>
-                                    <input type="date" max="{{ $today }}" wire:model="groupDate.{{ $g->key }}" class="mt-1 block {{ $input }}"></label>
-                                @if ($g->opening_id && $g->shift_wrong)
-                                    <label class="flex items-center gap-2 pb-2 text-sm">
-                                        <input type="checkbox" wire:model="fixShift.{{ $g->key }}" class="rounded border-erp-line text-erp focus:ring-erp">
-                                        Also fix shift #{{ $g->opening_id }} (opened on {{ $g->shift_date }})
-                                    </label>
-                                @endif
-                                <div class="ml-auto flex flex-wrap gap-2">
-                                    <button type="button" wire:click="approveGroup('{{ $g->key }}')" wire:confirm="Change the date of {{ count($g->bills) }} bills to the selected date?" class="{{ $btnPrimary }}">Approve</button>
-                                    <button type="button" wire:click="toggle('{{ $g->key }}')" class="{{ $btn }}">{{ $open === $g->key ? 'Hide bills' : 'Each bill' }}</button>
-                                    <button type="button" wire:click="ignoreGroup('{{ $g->key }}')" wire:confirm="Keep the machine date for these bills?" class="{{ $btn }}">Date is correct</button>
+                        <div class="mt-3 grid gap-3 md:grid-cols-2">
+                            <div class="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3">
+                                <div class="text-xs font-bold text-rose-700">{{ $status === 'approved' ? 'Was saved on' : 'Saved on (wrong)' }}</div>
+                                <div class="mt-0.5 text-lg font-bold text-rose-700">{{ $day($status === 'approved' ? ($first->old_date ?: $first->device_date) : $first->device_date) }}</div>
+                                <div class="text-xs text-rose-700/80">
+                                    machine time {{ \Illuminate\Support\Str::of($machineShown($first->device_date, $first->device_time))->after(', ') }}
+                                    @if ($n > 1) to {{ \Illuminate\Support\Str::of($machineShown($last->device_date, $last->device_time))->after(', ') }} @endif
                                 </div>
                             </div>
+
+                            @if ($status === 'pending')
+                                <div class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <span class="text-xs font-bold text-emerald-700">Real day</span>
+                                        @if ($cert) <span class="rounded-full border px-2 py-0.5 text-xs font-bold {{ $cert[1] }}">{{ $cert[0] }}</span> @endif
+                                    </div>
+                                    @if ($s && $s->date && $s->certainty === 'Confirm karo')
+                                        <div class="mt-0.5 text-lg font-bold text-emerald-800">Best guess {{ $day($s->date) }}</div>
+                                    @else
+                                        <div class="mt-0.5 text-lg font-bold text-emerald-800">{{ $s && $s->date ? $day($s->date) : 'Unknown' }}</div>
+                                    @endif
+                                    <div class="text-xs text-emerald-800/80">
+                                        @if ($s && $s->prev && $s->next)
+                                            The bill before was made on {{ $dayTime($s->prev->at) }} and the bill after on {{ $dayTime($s->next->at) }}.
+                                        @elseif ($s && $s->prev)
+                                            The bill before was made on {{ $dayTime($s->prev->at) }}; these were uploaded on {{ $dayTime($g->received_from) }}.
+                                        @else
+                                            No correct bill was found close to these — please ask the branch which day they were made.
+                                        @endif
+                                    </div>
+                                </div>
+                            @else
+                                <div class="rounded-lg border {{ $status === 'approved' ? 'border-emerald-200 bg-emerald-50' : 'border-erp-line bg-slate-50' }} px-4 py-3">
+                                    <div class="text-xs font-bold {{ $status === 'approved' ? 'text-emerald-700' : 'text-erp-mute' }}">{{ $status === 'approved' ? 'Changed to' : 'Kept as it was' }}</div>
+                                    <div class="mt-0.5 text-lg font-bold {{ $status === 'approved' ? 'text-emerald-800' : 'text-erp-ink' }}">
+                                        {{ $status === 'approved' ? implode(', ', array_map($day, $g->new_dates)) : $day($first->device_date) }}</div>
+                                    <div class="text-xs text-erp-mute">on {{ $dayTime($g->action_at) }}</div>
+                                </div>
+                            @endif
+                        </div>
+
+                        @if ($status === 'pending')
+                            @if ($s && $s->mixed)
+                                <p class="mt-2 text-sm font-semibold text-amber-700">These bills were made on different days. Press "See bills" to set each one.</p>
+                            @endif
+
+                            <div class="mt-3 flex flex-wrap items-center gap-2">
+                                @if ($oneClick)
+                                    <button type="button" x-show="!other" wire:click="approveSuggested('{{ $g->key }}')"
+                                            wire:confirm="Move {{ $n }} {{ \Illuminate\Support\Str::plural('bill', $n) }} from {{ $day($first->device_date) }} to {{ $day($s->date) }}?"
+                                            class="{{ $btnPrimary }}">Yes, fix it to {{ $day($s->date) }}</button>
+                                @endif
+                                @if ($oneClick)
+                                    <button type="button" x-show="!other" x-on:click="other = true" class="{{ $btn }}">Choose another day</button>
+                                @endif
+                                <button type="button" wire:click="toggle('{{ $g->key }}')" class="{{ $btn }}">{{ $open === $g->key ? 'Hide bills' : 'See bills' }}</button>
+                                <button type="button" wire:click="ignoreGroup('{{ $g->key }}')" wire:confirm="Keep {{ $day($first->device_date) }} on these bills? Use this only if that date is really right."
+                                        class="{{ $btnLink }} ml-auto">The saved date is right</button>
+                            </div>
+
+                            <div x-show="other" @if ($oneClick) x-cloak @endif class="mt-3 flex flex-wrap items-end gap-3 rounded-lg bg-slate-50 px-4 py-3">
+                                @unless ($oneClick)
+                                    <p class="w-full text-sm text-erp-text">We are not sure of the day. Ask the branch which day these bills were made, then set it here.</p>
+                                @endunless
+                                <label class="block"><span class="text-xs font-bold text-erp-mute">Real day of these bills</span>
+                                    <input type="date" max="{{ $today }}" wire:model="groupDate.{{ $g->key }}" class="mt-1 block {{ $input }}"></label>
+                                <button type="button" wire:click="approveGroup('{{ $g->key }}')" wire:confirm="Move {{ $n }} {{ \Illuminate\Support\Str::plural('bill', $n) }} to the day you chose?" class="{{ $btnPrimary }}">Fix it</button>
+                                @if ($oneClick)
+                                    <button type="button" x-on:click="other = false" class="{{ $btnLink }}">Cancel</button>
+                                @endif
+                            </div>
+
+                            @if ($g->opening_id && $g->shift_wrong)
+                                <label class="mt-2 flex items-center gap-2 text-xs text-erp-mute">
+                                    <input type="checkbox" wire:model="fixShift.{{ $g->key }}" class="rounded border-erp-line text-erp focus:ring-erp">
+                                    The shift was also opened on {{ $day($g->shift_date) }} — fix the shift date too (recommended)
+                                </label>
+                            @endif
                         @else
                             <div class="mt-3 flex flex-wrap gap-2">
-                                <button type="button" wire:click="toggle('{{ $g->key }}')" class="{{ $btn }}">{{ $open === $g->key ? 'Hide bills' : 'Show bills' }}</button>
-                                <button type="button" wire:click="undoGroup('{{ $g->key }}')" wire:confirm="{{ $status === 'approved' ? 'Put the machine date back on these bills and move them to Pending?' : 'Move these bills back to Pending?' }}" class="{{ $btn }}">Undo</button>
+                                <button type="button" wire:click="toggle('{{ $g->key }}')" class="{{ $btn }}">{{ $open === $g->key ? 'Hide bills' : 'See bills' }}</button>
+                                <button type="button" wire:click="undoGroup('{{ $g->key }}')" wire:confirm="{{ $status === 'approved' ? 'Put the old machine date back on these bills?' : 'Move these bills back to To check?' }}" class="{{ $btnLink }}">Undo</button>
                             </div>
                         @endif
 
                         @if ($open === $g->key)
-                            <div class="mt-3 overflow-x-auto">
+                            <div class="mt-3 overflow-x-auto rounded-lg border border-erp-line">
                                 <table class="min-w-full text-sm">
-                                    <thead><tr class="border-b border-erp-line text-left {{ $labelClass }}">
-                                        <th class="px-2 py-2">Bill</th>
-                                        <th class="px-2 py-2">Counter</th>
-                                        <th class="px-2 py-2">Customer</th>
-                                        <th class="px-2 py-2">Status</th>
-                                        <th class="px-2 py-2 text-right">Amount</th>
-                                        <th class="px-2 py-2">Machine date</th>
-                                        <th class="px-2 py-2">Reached server</th>
-                                        <th class="px-2 py-2" title="Delivered date comes from the clock of the machine that delivered it">Delivered</th>
+                                    <thead><tr class="border-b border-erp-line bg-slate-50 text-left text-xs font-bold text-erp-mute">
+                                        <th class="px-3 py-2">Bill</th>
+                                        <th class="px-3 py-2">Customer</th>
+                                        <th class="px-3 py-2 text-right">Amount</th>
+                                        <th class="px-3 py-2">Saved on (machine)</th>
+                                        <th class="px-3 py-2" title="Comes from the clock of the machine that delivered it">Delivered on</th>
                                         @if ($status === 'pending')
-                                            <th class="px-2 py-2">Real time between</th>
-                                            <th class="px-2 py-2">Suggested</th>
-                                            <th class="px-2 py-2">Correct date</th>
+                                            <th class="px-3 py-2">Real day</th>
                                         @else
-                                            <th class="px-2 py-2">Date now</th>
+                                            <th class="px-3 py-2">Date now</th>
                                         @endif
                                     </tr></thead>
                                     <tbody>
                                         @foreach ($g->bills as $b)
                                             @php $sb = $s->bills[(int) $b->receipt_id] ?? null; @endphp
-                                            <tr class="border-b border-erp-line" wire:key="bill-{{ $b->receipt_id }}">
-                                                <td class="px-2 py-2"><a href="{{ url('order-detail/' . $b->receipt_id) }}" target="_blank" class="font-semibold text-erp hover:underline">#{{ $b->receipt_id }}</a>
-                                                    <div class="text-xs text-erp-mute">{{ $b->receipt_no }}</div></td>
-                                                <td class="px-2 py-2 tabular-nums">{{ $b->machine_count }}</td>
-                                                <td class="px-2 py-2">{{ $b->customer }}</td>
-                                                <td class="px-2 py-2">{{ $statusText($b) }}</td>
-                                                <td class="px-2 py-2 text-right tabular-nums">{{ number_format((float) $b->total_amount) }}</td>
-                                                <td class="px-2 py-2 whitespace-nowrap">{{ $b->device_date }} {{ substr((string) $b->device_time, 0, 5) }}</td>
-                                                <td class="px-2 py-2 whitespace-nowrap">{{ $fmt($b->received_at) }}</td>
-                                                <td class="px-2 py-2 whitespace-nowrap">
+                                            <tr class="border-b border-erp-line last:border-0" wire:key="bill-{{ $b->receipt_id }}">
+                                                <td class="px-3 py-2"><a href="{{ url('order-detail/' . $b->receipt_id) }}" target="_blank" class="font-semibold text-erp hover:underline">#{{ $b->receipt_id }}</a>
+                                                    <div class="text-xs text-erp-mute">{{ $statusText($b) }}</div></td>
+                                                <td class="px-3 py-2">{{ $b->customer ?: '—' }}</td>
+                                                <td class="px-3 py-2 text-right tabular-nums">{{ number_format((float) $b->total_amount) }}</td>
+                                                <td class="px-3 py-2 whitespace-nowrap text-rose-700">{{ $machineShown($b->device_date, $b->device_time) }}</td>
+                                                <td class="px-3 py-2 whitespace-nowrap">
                                                     @if (!empty($b->delivered_at))
-                                                        <span class="{{ $sb && $sb->delivered_bad ? 'text-rose-700 line-through' : '' }}">{{ $fmt($b->delivered_at) }}</span>
-                                                        @if ($sb && $sb->delivered_used)
-                                                            <div class="text-[10px] font-semibold text-emerald-700">limits the real date</div>
-                                                        @elseif ($sb && $sb->delivered_bad)
-                                                            <div class="text-[10px] font-semibold text-rose-700">clock was wrong here too</div>
+                                                        <span class="{{ $sb && $sb->delivered_bad ? 'text-erp-mute line-through' : '' }}">{{ $dayTime($b->delivered_at) }}</span>
+                                                        @if ($sb && $sb->delivered_bad)
+                                                            <div class="text-[11px] text-erp-mute">clock was wrong here too</div>
                                                         @endif
                                                     @else
-                                                        <span class="text-erp-mute">—</span>
+                                                        <span class="text-erp-mute">not yet</span>
                                                     @endif
                                                 </td>
                                                 @if ($status === 'pending')
-                                                    <td class="px-2 py-2 whitespace-nowrap text-xs">{{ $sb && $sb->from ? $sb->from->format('d M h:i A') : '?' }} – {{ $sb && $sb->to ? $sb->to->format('d M h:i A') : '?' }}</td>
-                                                    <td class="px-2 py-2 whitespace-nowrap">
-                                                        {{ $sb && $sb->date ? \Carbon\Carbon::parse($sb->date)->format('d M Y') : '—' }}{{ $sb && $sb->time ? ' ~' . $sb->time : '' }}
-                                                        @if ($sb) <span class="ml-1 rounded-full border px-1.5 py-0.5 text-[10px] font-bold {{ $certClass[$sb->certainty] }}">{{ $certLabel[$sb->certainty] }}</span> @endif
+                                                    <td class="px-3 py-2">
+                                                        <div class="flex items-center gap-2">
+                                                            <input type="date" max="{{ $today }}" wire:model="billDate.{{ $b->receipt_id }}" class="{{ $input }}">
+                                                            @if ($sb) <span class="rounded-full border px-1.5 py-0.5 text-[10px] font-bold {{ $sure[$sb->certainty][1] }}">{{ $sure[$sb->certainty][0] }}</span> @endif
+                                                        </div>
                                                     </td>
-                                                    <td class="px-2 py-2"><input type="date" max="{{ $today }}" wire:model="billDate.{{ $b->receipt_id }}" class="{{ $input }}"></td>
                                                 @else
-                                                    <td class="px-2 py-2 whitespace-nowrap">{{ $b->current_date }}</td>
+                                                    <td class="px-3 py-2 whitespace-nowrap">{{ $day($b->current_date) }}</td>
                                                 @endif
                                             </tr>
                                         @endforeach
                                     </tbody>
                                 </table>
                                 @if ($status === 'pending')
-                                    <div class="mt-3 text-right">
-                                        <button type="button" wire:click="approveEach('{{ $g->key }}')" wire:confirm="Change each bill to the date in its row?" class="{{ $btnPrimary }}">Approve each bill's date</button>
+                                    <div class="border-t border-erp-line px-3 py-3 text-right">
+                                        <button type="button" wire:click="approveEach('{{ $g->key }}')" wire:confirm="Move each bill to the day in its row?" class="{{ $btnPrimary }}">Fix each bill to its day</button>
                                     </div>
                                 @endif
                             </div>
@@ -211,7 +246,7 @@
                     </div>
                 @empty
                     <div class="px-5 py-10 text-center text-sm text-erp-mute">
-                        {{ $status === 'pending' ? 'No POS bills with a wrong machine date.' : 'Nothing here yet.' }}
+                        {{ $status === 'pending' ? 'All good — no POS bills with a wrong date.' : 'Nothing here yet.' }}
                     </div>
                 @endforelse
             </div>
@@ -229,37 +264,40 @@
     @if ($ready && $shifts->isNotEmpty())
         <div class="rounded-lg border border-erp-line bg-white shadow-sm">
             <div class="border-b border-erp-line px-5 py-4">
-                <h3 class="text-sm font-bold text-erp-ink">Shifts opened with a wrong date</h3>
-                <p class="mt-0.5 text-sm text-erp-mute">The bills in these shifts have a correct date; only the shift's opening date is wrong. Shift-wise reports use this date.</p>
+                <h3 class="text-sm font-bold text-erp-ink">Shifts opened on a wrong date</h3>
+                <p class="mt-0.5 text-sm text-erp-mute">The bills in these shifts are fine; only the day the shift was opened is wrong. This matters for shift-wise reports.</p>
             </div>
             <div class="overflow-x-auto">
                 <table class="min-w-full text-sm">
-                    <thead><tr class="border-b border-erp-line text-left {{ $labelClass }}">
-                        <th class="px-5 py-2">Shift</th>
-                        <th class="px-2 py-2">Branch · Terminal</th>
-                        <th class="px-2 py-2">Opened on (machine)</th>
-                        <th class="px-2 py-2">Its bills</th>
-                        <th class="px-2 py-2">Closed on (server)</th>
-                        <th class="px-2 py-2">{{ $status === 'pending' ? 'Correct date' : ($status === 'approved' ? 'Changed to' : '') }}</th>
+                    <thead><tr class="border-b border-erp-line bg-slate-50 text-left text-xs font-bold text-erp-mute">
+                        <th class="px-5 py-2">Branch · machine</th>
+                        <th class="px-3 py-2">Shift opened on (wrong)</th>
+                        <th class="px-3 py-2">Its bills were made on</th>
+                        <th class="px-3 py-2">{{ $status === 'pending' ? 'Real day' : ($status === 'approved' ? 'Changed to' : '') }}</th>
                         <th class="px-5 py-2 text-right"></th>
                     </tr></thead>
                     <tbody>
                         @foreach ($shifts as $sh)
                             <tr class="border-b border-erp-line" wire:key="sh-{{ $sh->id }}">
-                                <td class="px-5 py-2 font-semibold">#{{ $sh->opening_id }}</td>
-                                <td class="px-2 py-2">{{ trim((string) $sh->branch_name) }} · {{ $sh->terminal_name }}</td>
-                                <td class="px-2 py-2 whitespace-nowrap text-rose-700">{{ $sh->device_date }} {{ substr((string) $sh->device_time, 0, 5) }}</td>
-                                <td class="px-2 py-2 whitespace-nowrap">{{ $sh->bill_count }} @if ($sh->first_bill) · {{ $sh->first_bill }}@if ($sh->last_bill !== $sh->first_bill) → {{ $sh->last_bill }}@endif @endif</td>
-                                <td class="px-2 py-2 whitespace-nowrap">{{ $sh->closed_on ?? 'still open' }}</td>
+                                <td class="px-5 py-2">{{ trim((string) $sh->branch_name) }} <span class="text-erp-mute">· {{ $sh->terminal_name }} · shift #{{ $sh->opening_id }}</span></td>
+                                <td class="px-3 py-2 whitespace-nowrap text-rose-700">{{ $machineShown($sh->device_date, $sh->device_time) }}</td>
+                                <td class="px-3 py-2 whitespace-nowrap">
+                                    @if ($sh->first_bill)
+                                        {{ $day($sh->first_bill) }}@if ($sh->last_bill !== $sh->first_bill) to {{ $day($sh->last_bill) }}@endif
+                                        <span class="text-erp-mute">({{ $sh->bill_count }} bills)</span>
+                                    @else
+                                        <span class="text-erp-mute">no bills{{ $sh->closed_on ? ' · closed ' . $day($sh->closed_on) : '' }}</span>
+                                    @endif
+                                </td>
                                 @if ($status === 'pending')
-                                    <td class="px-2 py-2"><input type="date" max="{{ $today }}" wire:model="shiftDate.{{ $sh->id }}" class="{{ $input }}"></td>
+                                    <td class="px-3 py-2"><input type="date" max="{{ $today }}" wire:model="shiftDate.{{ $sh->id }}" class="{{ $input }}"></td>
                                     <td class="px-5 py-2 text-right whitespace-nowrap space-x-2">
-                                        <button type="button" wire:click="approveShift({{ $sh->id }})" class="{{ $btnPrimary }}">Approve</button>
-                                        <button type="button" wire:click="ignoreShift({{ $sh->id }})" class="{{ $btn }}">Date is correct</button>
+                                        <button type="button" wire:click="approveShift({{ $sh->id }})" class="{{ $btnPrimary }}">Fix it</button>
+                                        <button type="button" wire:click="ignoreShift({{ $sh->id }})" class="{{ $btnLink }}">Date is right</button>
                                     </td>
                                 @else
-                                    <td class="px-2 py-2">{{ $sh->new_date }}</td>
-                                    <td class="px-5 py-2 text-right"><button type="button" wire:click="undoShift({{ $sh->id }})" class="{{ $btn }}">Undo</button></td>
+                                    <td class="px-3 py-2">{{ $day($sh->new_date) }}</td>
+                                    <td class="px-5 py-2 text-right"><button type="button" wire:click="undoShift({{ $sh->id }})" class="{{ $btnLink }}">Undo</button></td>
                                 @endif
                             </tr>
                         @endforeach

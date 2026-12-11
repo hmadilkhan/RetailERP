@@ -174,6 +174,17 @@ class PosDateReviewService
             $hi = min(array_map(fn ($i) => $i->dt->getTimestamp(), $usable)) - $out->prev->at->getTimestamp();
             $caps = array_filter(array_map(fn ($i) => $i->cap ? $i->dt->getTimestamp() - $i->cap->getTimestamp() : null, $usable), fn ($v) => $v !== null);
             $lo = $caps ? max($caps) : null;
+
+            // Poori ghalat daur (isi machine ke pichhle / agle ghalat bills, doosre cards bhi) — ghadi ek hi farq se chali
+            // to us daur ka pehla bill farq ki upar ki had aur har bill ki cap neeche ki had tang karta hai.
+            $seg = $counts ? $this->runSegment((int) $group->terminal_id, $out, min($counts), max($counts)) : null;
+            if ($seg) {
+                $hi2 = min($hi, $seg['first'] - $out->prev->at->getTimestamp());
+                $lo2 = $seg['lo'] !== null ? max($lo ?? PHP_INT_MIN, $seg['lo']) : $lo;
+                if ($lo2 === null || $lo2 <= $hi2) {
+                    [$hi, $lo] = [$hi2, $lo2];
+                }
+            }
         }
 
         $days = [];
@@ -395,6 +406,49 @@ class PosDateReviewService
         }
         return DB::table('pos_date_flags')->where('company_id', $companyId)->where('type', 'shift')->whereIn('opening_id', $openingIds)
             ->get()->keyBy('opening_id')->all();
+    }
+
+    /**
+     * Group jis ghalat daur me hai: pichhle sahi bill ke baad se agle sahi bill se pehle tak isi machine ke saare noted bills
+     * (counter tarteeb), machine ka waqt jahan peeche gaya (ghadi dobara reset) wahan tukde. Wo tukda jis me poora group hai:
+     * ['first' => pehle bill ka machine timestamp, 'lo' => max(machine − cap)] — warna null.
+     */
+    private function runSegment(int $terminalId, object $out, int $min, int $max): ?array
+    {
+        if (!$out->prev) {
+            return null;
+        }
+        $upper = $out->next ? $out->next->count - 1 : $max + self::ANCHOR_WINDOW;
+        $rows = DB::table('pos_date_flags')->where('terminal_id', $terminalId)->where('type', 'bill')
+            ->whereBetween('machine_count', [$out->prev->count + 1, $upper])
+            ->orderBy('machine_count')->orderBy('receipt_id')
+            ->get(['machine_count', 'device_date', 'device_time', 'received_at']);
+
+        $segments = [];
+        $cur = [];
+        $last = null;
+        foreach ($rows as $r) {
+            $dt = PosDateCheckService::deviceDateTime($r->device_date, $r->device_time);
+            if (!$dt || ($last && $dt->lt($last))) {
+                $cur && $segments[] = $cur;
+                $cur = [];
+            }
+            if ($dt) {
+                $cap = $this->minTime($out->next?->at, $r->received_at ? Carbon::parse($r->received_at) : null);
+                $cur[] = ['count' => (int) $r->machine_count, 'ts' => $dt->getTimestamp(), 'cap' => $cap?->getTimestamp()];
+            }
+            $last = $dt;
+        }
+        $cur && $segments[] = $cur;
+
+        foreach ($segments as $seg) {
+            $counts = array_column($seg, 'count');
+            if (min($counts) <= $min && max($counts) >= $max) {
+                $los = array_filter(array_map(fn ($x) => $x['cap'] !== null ? $x['ts'] - $x['cap'] : null, $seg), fn ($v) => $v !== null);
+                return ['first' => $seg[0]['ts'], 'lo' => $los ? max($los) : null];
+            }
+        }
+        return null;
     }
 
     /**
