@@ -683,6 +683,7 @@
                 <th>Order Type</th>
                 <th>Payment</th>
                 <th>Status</th>
+                <th title="Delivered / status badalne ki date — POS machine ki ghadi se aati hai">Delivered</th>
                 <th>Amount</th>
                 <th>Discount</th>
                 <th>Items / Total</th>
@@ -715,6 +716,11 @@
                                 <ul class="dropdown-menu px-4">
                                     <li><a class="dropdown-item" href="#"><strong>Stamp Date </strong><br />
                                             {{ date('d M Y ', strtotime($order->delivery_date)) }}</a></li>
+                                    @if (!empty($order->uploaded_at) && $order->web != 1)
+                                        <li><hr class="dropdown-divider"></li>
+                                        <li><a class="dropdown-item" href="#"><strong>Server pe aaya</strong><br />
+                                                {{ date('d M Y h:i a', strtotime($order->uploaded_at)) }}</a></li>
+                                    @endif
                                     @if ($order->order_delivery_date != '')
                                         <li>
                                             <hr class="dropdown-divider">
@@ -725,6 +731,10 @@
                                     @endif
                                 </ul>
                             </div>
+                            @if (isset($posDateFlags[$order->id]))
+                                <a href="{{ url('pos-date-review') }}" class="label label-danger d-inline-block mt-1"
+                                    title="Machine ki ghadi ghalat lagti hai — POS Date Review me date theek karein">Date?</a>
+                            @endif
                         </td>
                         <td>{{ date('h:i a', strtotime($order->time)) }}</td>
                         <td class="text-center"><label
@@ -769,6 +779,21 @@
                         <td>{{ $order->payment_mode }}</td>
                         <td><label
                                 class="label {{ Custom_Helper::getColorName($order->order_status_name) }}">{{ Custom_Helper::getOrderStatus($order->order_status_name, $order->is_sale_return) }}</label>
+                        </td>
+                        @php
+                            $deliveredTs = !empty($order->order_delivery_date) ? strtotime($order->order_delivery_date) : false;
+                            $orderTs = strtotime(trim($order->date . ' ' . $order->time));
+                            // delivered booking se pehle = kisi ek machine ki ghadi ghalat
+                            $deliveredBefore = $deliveredTs && $orderTs && $deliveredTs < $orderTs - 60;
+                        @endphp
+                        <td class="text-nowrap">
+                            @if ($deliveredTs)
+                                <span @if ($deliveredBefore) class="text-danger" title="Delivered ki date order ki date se pehle hai — kisi machine ki ghadi ghalat" @endif>
+                                    {{ date('d M Y', $deliveredTs) }}<br><small>{{ date('h:i a', $deliveredTs) }}</small>
+                                </span>
+                            @else
+                                -
+                            @endif
                         </td>
                         <td>{{ $order->total_amount }}</td>
                         @php
@@ -871,7 +896,7 @@
                 @endforeach
             @else
                 <tr>
-                    <td colspan="19" class="text-center">No Record Found</td>
+                    <td colspan="21" class="text-center">No Record Found</td>
                 </tr>
             @endif
         </tbody>
@@ -915,6 +940,9 @@
                         </div>
                         <div class="orders-card-meta">
                             <div><i class="icofont icofont-clock-time"></i> {{ date('h:i A', strtotime($order->time)) }} - {{ date('d M Y', strtotime($order->date)) }}</div>
+                            @if (!empty($order->order_delivery_date))
+                                <div><i class="icofont icofont-check-circled"></i> Delivered: {{ date('d M Y h:i A', strtotime($order->order_delivery_date)) }}</div>
+                            @endif
                             <div><i class="icofont icofont-location-pin"></i> {{ $order->branch_name ?: '-' }}</div>
                             <div><i class="icofont icofont-credit-card"></i> {{ $order->payment_mode ?: '-' }}</div>
                         </div>

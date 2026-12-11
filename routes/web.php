@@ -1021,6 +1021,8 @@ Route::middleware(['statusCheck'])->group(function () {
     Route::get('/view-accounts', [BankController::class, 'show']);
     //Service Types (Normal / Urgent / Stain …) — POS order options, company-wise; roles 1 / 2 / 17
     Route::get('/service-types', \App\Livewire\Sales\ServiceTypes::class)->name('service-types')->middleware('auth');
+    //POS Date Review — machine ki ghalat ghadi wale POS bills; admin approve kare tab date badle (roles 1 / 2 / 17)
+    Route::get('/pos-date-review', \App\Livewire\Sales\PosDateReview::class)->name('pos-date-review')->middleware('auth');
     //Order Punch — ERP se seedha order; sirf jis company pe super admin ne on kiya (warna 404)
     Route::get('/order-punch', \App\Livewire\OrderPunch\OrderPunch::class)->name('order-punch')->middleware('auth');
     //AI Sales Assistant (AI.1) — company on ho + Admin / Sub-Admin ya access diya gaya ho, warna 404

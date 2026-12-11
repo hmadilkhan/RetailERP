@@ -160,6 +160,7 @@ return [
     'service_types' => 'أنواع الخدمة',
     'order_punch' => 'إدخال الطلب',
     'order_punch_setup' => 'إعداد إدخال الطلب',
+    'pos_date_review' => 'مراجعة تاريخ نقاط البيع',
     'chart_of_accounts' => 'دليل الحسابات',
     'fiscal_years' => 'السنوات المالية',
     'journal_entries' => 'قيود اليومية',

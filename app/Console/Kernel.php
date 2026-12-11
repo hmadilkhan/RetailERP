@@ -44,6 +44,8 @@ class Kernel extends ConsoleKernel
         // $schedule->command('fbr:generate-monthly')->monthlyOn(1, '06:00');
         $schedule->command('billing:generate-monthly')->monthlyOn(1, '01:00');
         $schedule->command('billing:enforce-overdue')->dailyAt('02:00');
+        // POS Date Review: naye POS bills / shifts ki ghalat machine date ka note — alag process (baaqi minute wale kaam na ruken)
+        $schedule->command('pos-date:scan')->everyMinute()->withoutOverlapping(10)->runInBackground();
         $schedule->command('accounting:post')->everyFifteenMinutes()->withoutOverlapping();
         $schedule->command('accounting:depreciation')->monthlyOn(1, '03:00')->withoutOverlapping(); // Phase 3.3
         $schedule->job(new RefreshQuickBooksTokenJob())->everyThirtyMinutes();

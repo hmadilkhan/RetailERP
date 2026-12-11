@@ -350,7 +350,15 @@ class OrderController extends Controller
             $mobileCustomerCountMap = $customer->countCustomersByMobiles($mobiles);
         }
 
-        return view('partials.orders_table', compact('orders', 'displayOrders', 'totalorders', 'totaltax', 'orderTimingGraph', 'height', 'mobileCustomerCountMap'));
+        // POS Date Review: is page ke jin bills ki machine date ghalat lagti hai (pending)
+        $posDateFlags = [];
+        if ($orders->isNotEmpty() && \App\Services\PosDate\PosDateCheckService::ready()) {
+            $posDateFlags = DB::table('pos_date_flags')->where('type', 'bill')->where('status', 'pending')
+                ->whereIn('receipt_id', collect($orders->items())->pluck('id')->all())
+                ->pluck('rule', 'receipt_id')->all();
+        }
+
+        return view('partials.orders_table', compact('orders', 'displayOrders', 'totalorders', 'totaltax', 'orderTimingGraph', 'height', 'mobileCustomerCountMap', 'posDateFlags'));
     }
 
     public function getMobileOrdersHistory(Request $request, Customer $customer)

@@ -256,6 +256,8 @@ class order extends Model
 				"disc_sub.discount_percentage as order_discount_percentage",
 				DB::raw("(Select COUNT(*) from sales_receipt_details where receipt_id = sales_receipts.id) as itemcount"),
 				DB::raw("(Select SUM(total_qty) from sales_receipt_details where receipt_id = sales_receipts.id) as itemstotalqty"),
+				// server pe pohanchne ka waqt (POS sync) — machine ki ghadi ghalat ho to bhi ye sahi hota hai
+				DB::raw("(SELECT MIN(ol.date) FROM orders_logs ol WHERE ol.order_id = sales_receipts.id) as uploaded_at"),
 				DB::raw("
 				(
 					SELECT GROUP_CONCAT(DISTINCT inv_dept.department_name SEPARATOR ', ')

@@ -170,6 +170,7 @@ return [
     'service_types' => 'Service Types',
     'order_punch' => 'Order Punch',
     'order_punch_setup' => 'Order Punch Setup',
+    'pos_date_review' => 'POS Date Review',
     'chart_of_accounts' => 'Chart of Accounts',
     'fiscal_years' => 'Fiscal Years',
     'journal_entries' => 'Journal Entries',
