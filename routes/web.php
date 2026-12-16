@@ -639,6 +639,7 @@ Route::middleware(['statusCheck'])->group(function () {
     Route::post('/product-unlink-from-website', [InventoryController::class, 'unLink_websiteProduct'])->name('website_product_unlink');
     Route::post('/all-product-unlink-from-website', [InventoryController::class, 'allWebsiteProduct_unlink'])->name('all_product_unlink_website');
     Route::post('/inventory/website-visibility', [InventoryController::class, 'setWebsiteVisibility'])->name('inventory.website-visibility');
+    Route::post('/inventory/website-stock', [InventoryController::class, 'setWebsiteStock'])->name('inventory.website-stock');
     Route::get('/inventory/website-timing/{id}', [InventoryController::class, 'getWebsiteTiming'])->name('inventory.website-timing');
     Route::post('/inventory/website-timing', [InventoryController::class, 'saveWebsiteTiming'])->name('inventory.website-timing.save');
     Route::get('/inventory/stock-opening/items', [InventoryController::class, 'stockOpeningItems'])->name('inventory.stock-opening.items');

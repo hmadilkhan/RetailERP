@@ -26,6 +26,7 @@ use Illuminate\Http\Request;
 use App\Services\Inventory\BranchAvailabilityService;
 use App\Services\Inventory\StockOpeningService;
 use App\Services\Inventory\WebsiteVisibilityService;
+use App\Services\Inventory\WebsiteStockService;
 use App\Services\Website\ProductScheduleService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -111,6 +112,8 @@ class InventoryController extends Controller
         // Website timing badge
         $wtSummaries = app(ProductScheduleService::class)->summaries(collect($inventories->items())->pluck('id')->map(fn ($id) => (int) $id)->all());
         $wtReady = ProductScheduleService::ready();
+        $wsReady = WebsiteStockService::ready();
+        $wsOut = array_flip(app(WebsiteStockService::class)->outOfStockIds(collect($inventories->items())->pluck('id')->all()));
 
         // Stock Opening (list se) — sirf "Stock Opening" page ki ijazat wale role
         $stockOpening = app(StockOpeningService::class);
@@ -124,7 +127,7 @@ class InventoryController extends Controller
         // if (in_array(Auth::user()->username, ['fn1009'])) {
         //     return view('Inventory.inventory', compact('inventory', 'inventories', 'department', 'subdepartment', 'uom', 'branch', 'vendors', 'references', 'websites', 'tagsList', 'brandList'));
         // } else {
-            return view('v2.inventory.list', compact('inventory', 'inventories', 'department', 'subdepartment', 'uom', 'branch', 'vendors', 'references', 'websites', 'tagsList', 'brandList', 'baBranches', 'baCounts', 'wtSummaries', 'wtReady', 'soAllowed', 'soBranches'));
+            return view('v2.inventory.list', compact('inventory', 'inventories', 'department', 'subdepartment', 'uom', 'branch', 'vendors', 'references', 'websites', 'tagsList', 'brandList', 'baBranches', 'baCounts', 'wtSummaries', 'wtReady', 'wsReady', 'wsOut', 'soAllowed', 'soBranches'));
         // }
         // } else {
         //     $inventory = '';
@@ -1676,6 +1679,21 @@ class InventoryController extends Controller
 
         try {
             return response()->json($service->set((int) $request->id, (int) $request->value === 1, (int) session('company_id')));
+        } catch (\RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+    }
+
+    /** Inventory List → Channels "In stock" toggle: website pe item dikhe magar "Out of stock" (Website Stock In / Out) */
+    public function setWebsiteStock(Request $request, WebsiteStockService $service)
+    {
+        $request->validate([
+            'id'    => 'required|integer',
+            'value' => 'required|in:0,1',
+        ]);
+
+        try {
+            return response()->json($service->set((int) $request->id, (int) $request->value === 1, (int) session('company_id'), (int) session('userid') ?: null));
         } catch (\RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }

@@ -201,6 +201,10 @@
                                                 @elseif (!empty($item->website_hidden_name))
                                                     <span id="web-badge-{{ $item->id }}" class="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-500 ring-1 ring-slate-200" data-name="{{ $item->website_hidden_name }}" title="Linked, hidden on website">{{ $item->website_hidden_name }} · hidden</span>
                                                 @endif
+                                                @if ($wsReady && (!empty($item->website_name) || !empty($item->website_hidden_name)))
+                                                    {{-- Website Stock In / Out: website pe dikhta hai magar Add to Cart band --}}
+                                                    <span id="ws-badge-{{ $item->id }}" class="{{ isset($wsOut[$item->id]) ? '' : 'hidden ' }}rounded-md bg-rose-50 px-2 py-0.5 text-xs font-bold text-rose-700 ring-1 ring-rose-200" title="Shows on the website as out of stock; customers cannot order it">Out of stock</span>
+                                                @endif
                                                 @if (!empty($wtSummaries[$item->id]))
                                                     {{-- website timing: 4 = abhi waqt ke bahar (website pe nahi) --}}
                                                     @php $wtOff = (int) ($item->website_link_status ?? 0) === 4; @endphp
@@ -268,6 +272,16 @@
                                                     <span class="block h-5 w-9 rounded-full bg-slate-300 transition-colors duration-200 peer-checked:bg-sky-500 after:absolute after:left-[2px] after:top-[2px] after:block after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow after:transition-transform after:duration-200 peer-checked:after:translate-x-4"></span>
                                                 </span>
                                             </label>
+                                            @if ($wsReady)
+                                                {{-- Website Stock In / Out: off = website pe "Out of stock" (dikhta rahe, order nahi) — company ki saari websites --}}
+                                                <label class="flex cursor-pointer flex-col items-center gap-1" title="In stock on website — off = shows as out of stock, cannot be ordered">
+                                                    <span class="text-[10px] font-bold uppercase tracking-wider text-erp-mute">In stock</span>
+                                                    <span class="relative inline-flex">
+                                                        <input type="checkbox" class="website-stock-toggle peer sr-only" data-id="{{ $item->id }}" {{ isset($wsOut[$item->id]) ? '' : 'checked' }}>
+                                                        <span class="block h-5 w-9 rounded-full bg-slate-300 transition-colors duration-200 peer-checked:bg-emerald-500 after:absolute after:left-[2px] after:top-[2px] after:block after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow after:transition-transform after:duration-200 peer-checked:after:translate-x-4"></span>
+                                                    </span>
+                                                </label>
+                                            @endif
                                         @endif
                                         <label class="flex cursor-pointer flex-col items-center gap-1" title="Hide item">
                                             <span class="text-[10px] font-bold uppercase tracking-wider text-erp-mute">Hidden</span>
@@ -542,6 +556,27 @@
                     .catch(err => {
                         this.checked = !visible;
                         alert(err.message || 'Unable to update website visibility.');
+                    })
+                    .finally(() => { this.disabled = false; });
+            });
+        });
+
+        // Website Stock In / Out: off = website pe "Out of stock" (item dikhta rahe, order nahi)
+        document.querySelectorAll('.website-stock-toggle').forEach(toggle => {
+            toggle.addEventListener('change', function () {
+                const inStock = this.checked;
+                this.disabled = true;
+                post("{{ route('inventory.website-stock') }}", { id: this.dataset.id, value: inStock ? 1 : 0 })
+                    .then(async res => {
+                        const data = await res.json().catch(() => ({}));
+                        if (!res.ok) throw new Error(data.message || 'Unable to update website stock.');
+                        this.checked = !!data.in_stock;
+                        const badge = document.getElementById('ws-badge-' + this.dataset.id);
+                        if (badge) badge.classList.toggle('hidden', !!data.in_stock);
+                    })
+                    .catch(err => {
+                        this.checked = !inStock;
+                        alert(err.message || 'Unable to update website stock.');
                     })
                     .finally(() => { this.disabled = false; });
             });
