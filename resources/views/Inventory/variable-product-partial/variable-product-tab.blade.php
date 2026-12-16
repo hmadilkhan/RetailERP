@@ -170,7 +170,7 @@
 
                                   @foreach($inventoryVariations as $variation)
                                      @if($variation->product_id == $value->pos_item_id)
-                                           <label class="badge badge-bg-success badge-lg pointer" id="lable-variation-{{ $variation->id }}" onclick="editVariationValue({{ $variation->id }},{{ $variation->variation_id }},{{ $variation->product_id }},'{{ $variation->item_name}}','{{ $variation->name}}','{{ $variation->type}}','{{ $variation->addon_limit}}','{{ $variation->priority}}')"> {{ $variation->name }} </label>
+                                           <label class="badge badge-bg-success badge-lg pointer" id="lable-variation-{{ $variation->id }}" onclick="editVariationValue({{ $variation->id }},{{ $variation->variation_id }},{{ $variation->product_id }},@js((string) $variation->item_name),@js((string) $variation->name),@js((string) $variation->type),@js((string) $variation->addon_limit),@js((string) $variation->priority))"> {{ $variation->name }} </label>
                                          @foreach($variationProductCount as $count)
                                               @if($count->addon_category_id == $variation->variation_id)
                                                <span class="badge badge-black badge-header3">{{ $count->countProduct }}</span>
@@ -186,13 +186,13 @@
                             <td >{{$value->priority}}</td>
                             <td class="action-icon">
 
-                                <i class="icofont icofont-plus text-success pointer m-r-1 f-18" data-toggle="tooltip" data-placement="top" title="" data-original-title="Add Variation" onclick="createVariation({{ $value->pos_item_id }},'{{ $value->item_name }}')"></i>
+                                <i class="icofont icofont-plus text-success pointer m-r-1 f-18" data-toggle="tooltip" data-placement="top" title="" data-original-title="Add Variation" onclick="createVariation({{ $value->pos_item_id }},@js((string) $value->item_name))"></i>
 
-                                <a  class="m-r-1" data-toggle="tooltip" data-placement="top" title="" data-original-title="Edit"><i class="icofont icofont-ui-edit text-primary f-18" onclick="edit({{$value->pos_item_id}},{{$value->product_id}},'{{$value->item_code}}','{{$value->item_name}}','{{$value->online_price}}','{{$value->uom_id}}','{{ asset('storage/images/products/'.(!empty($value->image) ? $value->image : 'placeholder.jpg').'') }}','{{$value->image}}',{{$value->priority}},{{ $value->attribute_id }},{{ $value->is_hidden_attribute }},'{{ $value->description }}')" ></i> </a>
+                                <a  class="m-r-1" data-toggle="tooltip" data-placement="top" title="" data-original-title="Edit"><i class="icofont icofont-ui-edit text-primary f-18" onclick="edit({{$value->pos_item_id}},{{$value->product_id}},@js((string) $value->item_code),@js((string) $value->item_name),@js((string) $value->online_price),@js((string) $value->uom_id),@js(asset('storage/images/products/' . (!empty($value->image) ? $value->image : 'placeholder.jpg'))),@js((string) $value->image),@js($value->priority),@js($value->attribute_id),@js($value->is_hidden_attribute),@js((string) $value->description))" ></i> </a>
 
-                                <i class="icofont icofont-ui-delete text-danger m-r-1 f-18" data-toggle="tooltip" data-placement="top" title="" data-original-title="Delete" onclick="remove('{{$value->item_name}}','{{$value->pos_item_id}}')"></i>
+                                <i class="icofont icofont-ui-delete text-danger m-r-1 f-18" data-toggle="tooltip" data-placement="top" title="" data-original-title="Delete" onclick="remove(@js((string) $value->item_name),'{{$value->pos_item_id}}')"></i>
 
-                                <i class="icofont icofont-share-alt text-primary f-18" data-toggle="tooltip" data-placement="top" title="" data-original-title="Copy Variable Product" onclick="copyVariableProduct_modal({{$value->pos_item_id}},'{{$value->item_name}}',{{$value->product_id}})"></i>
+                                <i class="icofont icofont-share-alt text-primary f-18" data-toggle="tooltip" data-placement="top" title="" data-original-title="Copy Variable Product" onclick="copyVariableProduct_modal({{$value->pos_item_id}},@js((string) $value->item_name),{{$value->product_id}})"></i>
                             </td>
 
                         </tr>
