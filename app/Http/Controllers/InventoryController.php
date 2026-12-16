@@ -3587,20 +3587,15 @@ class InventoryController extends Controller
                 // 			]);
 
                 $validator = Validator::make($request->all(), [
-                    'image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120'
+                    'item_image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120'
                 ]);
 
                 if ($validator->fails()) {
                     return response()->json(['status' => 500, 'msg' => 'product image accept only this file format {jpg,png,jpeg,webp} ', 'control' => 'item_image_vpmd']);
                 }
 
-                if ($request->prevImageName != "") {
-                    $file_path = 'images/products/' . $request->prevImageName;
-                    if (Storage::disk('public')->exists($file_path)) {
-                        Storage::disk('public')->delete($file_path);
-                    }
-                }
-                $getImage = $this->upload($request->item_image, 'images/products/', $request->prevImageName);
+                // uploads() (MediaTrait) purani image (prevImageName) khud mita deta hai
+                $getImage = $this->uploads($request->item_image, 'images/products/', $request->prevImageName);
                 $imageName = !empty($getImage) ? $getImage['fileName'] : null;
                 // $pname = str_replace(' ', '', $request->item_name);
                 // $imageName = time() . '.' . $request->item_image->getClientOriginalExtension();
