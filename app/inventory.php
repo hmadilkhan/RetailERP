@@ -646,7 +646,14 @@ class inventory extends Model
             $count = DB::table('pos_products_gen_details')->where('product_id', $id)->count();
             if ($count > 0) {
                 DB::table('pos_products_gen_details')->where('product_id', $id)->update(['status_id' => $status]);
-                DB::table('website_products')->where('inventory_id', $id)->update(['status' => 0]);
+            }
+            // Inactive item website se unlink - POS product ho ya na ho (pehle sirf POS product wale
+            // items unlink hote the, baaqi website pe reh jate the). Dobara active karne pe link wapas
+            // nahi lagta (pehle bhi nahi lagta tha) - website pe haath se link karna hota hai.
+            if ((int) $status !== 1) {
+                DB::table('website_products')->where('inventory_id', $id)
+                    ->whereIn('status', [1, 3, 4])
+                    ->update(['status' => 0, 'updated_at' => date('Y-m-d H:i:s')]);
             }
 
             return 1;
