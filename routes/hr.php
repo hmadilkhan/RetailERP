@@ -138,6 +138,7 @@ Route::post('/store-printing-details', [KitchenDepartmentController::class, 'sto
 Route::put('/update-depart', [KitchenDepartmentController::class, 'updatedepart']);
 Route::post('/getsubkitchendepart', [KitchenDepartmentController::class, 'getKitchenDepart']);
 Route::post('/update-kitchen-details-update', [KitchenDepartmentController::class, 'updateKitchenSubDepartment']);
+Route::post('/delete-kitchen-department', [KitchenDepartmentController::class, 'destroy'])->middleware('auth');
 
 //Employee
 Route::get('/view-employee', [EmployeeController::class, 'view']);

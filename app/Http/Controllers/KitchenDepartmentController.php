@@ -22,13 +22,18 @@ class KitchenDepartmentController extends Controller
 
     public function store(Request $request,KitchenDepartment $kitchenDepartment)
     {
+        $departIds = $kitchenDepartment->ownDepartmentIds($request->depart);
+        if (empty($departIds) || trim((string) $request->deptname) === '') {
+            return '';
+        }
+
         $items = [
             'kitchen_department_name' => $request->deptname,
             'branch_id' => session("branch")
         ];
         $general = $kitchenDepartment->insert("kitchen_departments_general",$items);
 
-        foreach ($request->depart as $value)
+        foreach ($departIds as $value)
         {
             $details = [
                 'kitchen_depart_id' => $general,
@@ -42,6 +47,7 @@ class KitchenDepartmentController extends Controller
 
     public function printers(Request $request,KitchenDepartment $kitchenDepartment)
     {
+        abort_unless($kitchenDepartment->findOwned($request->id), 404);
         $printers = $kitchenDepartment->getPrinters($request->id);
         $department_id = $request->id;
         return view("Kitchen_Departments.printers",compact('printers','department_id'));
@@ -49,6 +55,7 @@ class KitchenDepartmentController extends Controller
 
     public function storePrinters(Request $request,KitchenDepartment $kitchenDepartment)
     {
+        abort_unless($kitchenDepartment->findOwned($request->department_id), 404);
         $lan = $request->optionsRadios == "lan" ? 1 : 0;
         $bluetooth = $request->optionsRadios == "bluetooth" ? 1 : 0;
 		$desktop = $request->optionsRadios == "desktop" ? 1 : 0;
@@ -76,7 +83,10 @@ class KitchenDepartmentController extends Controller
 				'cloud' => $cloud,
             ];
 
-            $result = $kitchenDepartment->modifyPrinter("kitchen_department_printers", $items,$request->print_id);
+            $result = DB::table("kitchen_department_printers")
+                ->where("id", $request->print_id)
+                ->where("department_id", $request->department_id)
+                ->update($items);
 //            if ($result) {
                 return redirect()->back();
 //            }else{
@@ -87,6 +97,9 @@ class KitchenDepartmentController extends Controller
 
     public function updatedepart(KitchenDepartment $kitchenDepartment, Request $request)
     {
+        if (!$kitchenDepartment->findOwned($request->departid)) {
+            return 0;
+        }
         $items = [
             'kitchen_department_name' => $request->departname,
         ];
@@ -97,28 +110,38 @@ class KitchenDepartmentController extends Controller
 
     public function getKitchenDepart(KitchenDepartment $kitchenDepartment, Request $request)
     {
+        if (!$kitchenDepartment->findOwned($request->departid)) {
+            return [];
+        }
         $result = $kitchenDepartment->getKitchenDepart($request->departid);
         return $result;
     }
 
     public function updateKitchenSubDepartment(KitchenDepartment $kitchenDepartment, Request $request)
     {
-        if (!empty($request->kdepartment)){
-            $result = DB::table("kitchen_department_details")->where("kitchen_depart_id",$request->uhidd_id)->delete();
-            if($result){
-                foreach ($request->kdepartment as $val){
-                    $details = [
+        $departIds = $kitchenDepartment->ownDepartmentIds($request->kdepartment);
+        if (!empty($departIds) && $kitchenDepartment->findOwned($request->uhidd_id)){
+            DB::transaction(function () use ($kitchenDepartment, $request, $departIds) {
+                DB::table("kitchen_department_details")->where("kitchen_depart_id",$request->uhidd_id)->delete();
+                foreach ($departIds as $val){
+                    $kitchenDepartment->insert("kitchen_department_details", [
                         'kitchen_depart_id' => $request->uhidd_id,
                         'inventory_department_id' => $val
-                    ];
-                    $result = $kitchenDepartment->insert("kitchen_department_details",$details);
+                    ]);
                 }
-                return 1;
-            }
+            });
+            return 1;
         }else{
             return 2;
         }
+    }
 
-
+    public function destroy(KitchenDepartment $kitchenDepartment, Request $request)
+    {
+        if (!$kitchenDepartment->findOwned($request->id)) {
+            return response()->json(['status' => 0, 'message' => 'Kitchen department not found.'], 404);
+        }
+        $kitchenDepartment->deleteDepartment($request->id);
+        return response()->json(['status' => 1]);
     }
 }

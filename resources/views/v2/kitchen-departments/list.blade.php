@@ -93,6 +93,7 @@
                                         <button type="button" data-id="{{ $value->id }}" data-name="{{ e($value->kitchen_department_name) }}" class="edit-department rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-700 transition hover:bg-amber-100">Edit Name</button>
                                         <button type="button" data-id="{{ $value->id }}" class="edit-subdepartments rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs font-bold text-sky-700 transition hover:bg-sky-100">Sub Departments</button>
                                         <a href="{{ url('printers-kitchen-departments', $value->id) }}" class="rounded-lg border border-erp-line px-3 py-2 text-xs font-bold text-erp-text transition hover:border-erp hover:text-erp-dark">Printers</a>
+                                        <button type="button" data-id="{{ $value->id }}" data-name="{{ e($value->kitchen_department_name) }}" class="delete-department rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 transition hover:bg-rose-100">Delete</button>
                                     </div>
                                 </td>
                             </tr>
@@ -290,6 +291,30 @@
                 })
                 .catch(() => setKitchenStatus('Unable to update sub departments.', false));
         }
+
+        document.querySelectorAll('.delete-department').forEach(function (button) {
+            button.addEventListener('click', function () {
+                if (!confirm('Delete kitchen department "' + this.dataset.name + '"? Its sub department mapping and printers will also be removed.')) {
+                    return;
+                }
+
+                const data = new FormData();
+                data.append('_token', "{{ csrf_token() }}");
+                data.append('id', this.dataset.id);
+
+                fetch("{{ url('/delete-kitchen-department') }}", { method: 'POST', body: data, headers: { 'Accept': 'application/json' } })
+                    .then(response => response.json())
+                    .then(function (result) {
+                        if (result.status === 1) {
+                            setKitchenStatus('Deleted. Refreshing...');
+                            window.setTimeout(() => window.location = "{{ url('/view-kitchen-departments') }}", 350);
+                        } else {
+                            setKitchenStatus(result.message || 'Unable to delete kitchen department.', false);
+                        }
+                    })
+                    .catch(() => setKitchenStatus('Unable to delete kitchen department.', false));
+            });
+        });
 
         document.getElementById('kitchenFilter').addEventListener('input', function () {
             const term = this.value.toLowerCase();
